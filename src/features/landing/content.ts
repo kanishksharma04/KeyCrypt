@@ -57,6 +57,7 @@ export const SERVER_SEES = [
   "Your account email, for signing in",
   'Each item\'s type — "this is a login", not what it is',
   "Favourites, folders as structure, and timestamps",
+  "Who you share items with, if you share any",
 ];
 
 export const SERVER_NEVER_SEES = [

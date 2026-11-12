@@ -36,6 +36,16 @@ and decryption happens in the browser.
   `VaultUnlockKey` (cascade-deleted with the passkey). Enroll needs the master password (extractable
   copy) + `requireRecentReauth`; the WebAuthn PRF call is browser-only
   (`src/features/vault/passkey-unlock.ts`). The master password always still works.
+- **Read-only sharing (optional)**: `src/lib/crypto/sharing.ts`. Users who turn it on get an ECDH
+  P-256 key pair made in the browser (P-256, not X25519: older target browsers lack X25519);
+  `UserKeyPair` stores the public key (SPKI) and the PKCS#8 private key encrypted with the vault key
+  (AAD `kc:v2-sharing-key|userId`), never replaced. A share (`SharedItem`) is `{ name, secret }`
+  (login password history left out) under a fresh item key, wrapped via ECDH(ephemeral, recipient)
+  → HKDF; AAD `kc:v2-share|shareId|ownerId|recipientId|type`. Snapshot only: edits don't propagate
+  (share again to replace). Recipient lookup by email returns a public key only for opted-in
+  accounts, rate limited per user; the UI shows key fingerprints for out-of-band comparison. Actions
+  in `src/server/sharing-actions.ts`; audit `vault.sharing.enabled`, `vault.share.created`,
+  `vault.share.revoked`, `vault.share.removed` (acting user's log only). "Shared with me" is `/vault/shared`.
 - **Sessions**: Auth.js JWTs, 7-day max age, revocable by bumping `User.tokenVersion`
   (checked at most every 60 s in the jwt callback, `src/lib/session-version.ts`).
   "Sign out of all devices" and password reset both bump it.

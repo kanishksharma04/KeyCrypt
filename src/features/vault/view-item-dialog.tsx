@@ -228,11 +228,15 @@ function ItemFields({ item }: { item: DecryptedVaultItem }) {
 
 function ViewItemContent({
   item,
+  notice,
   onEdit,
+  onShare,
   onDelete,
 }: {
   item: DecryptedVaultItem;
+  notice?: React.ReactNode;
   onEdit?: () => void;
+  onShare?: () => void;
   onDelete?: () => void;
 }) {
   const notes = notesOf(item);
@@ -272,10 +276,15 @@ function ViewItemContent({
       </div>
 
       <div className="flex flex-col gap-5 p-5 sm:p-6">
+        {notice && (
+          <p className="bg-secondary text-muted-foreground rounded-[10px] border px-3.5 py-2.5 text-[13px]">
+            {notice}
+          </p>
+        )}
         <ItemFields item={item} />
         {notes && <LongTextField label="Notes" value={notes} />}
 
-        {(onEdit || onDelete) && (
+        {(onEdit || onShare || onDelete) && (
           <div className="flex gap-2.5 border-t pt-4">
             {onEdit && (
               <button
@@ -284,6 +293,15 @@ function ViewItemContent({
                 className="bg-secondary hover:border-ring/40 flex-1 rounded-[10px] border p-[11px] text-[13.5px] font-semibold transition-colors"
               >
                 Edit
+              </button>
+            )}
+            {onShare && (
+              <button
+                type="button"
+                onClick={onShare}
+                className="bg-secondary hover:border-ring/40 flex-1 rounded-[10px] border p-[11px] text-[13.5px] font-semibold transition-colors"
+              >
+                Share
               </button>
             )}
             {onDelete && (
@@ -304,14 +322,20 @@ function ViewItemContent({
 
 export function ViewItemDialog({
   item,
+  notice,
   onOpenChange,
   onEdit,
+  onShare,
   onDelete,
 }: {
   item: DecryptedVaultItem | null;
+  /** A line above the fields (e.g. who shared a read-only item). */
+  notice?: React.ReactNode;
   onOpenChange: (open: boolean) => void;
   /** Shows an "Edit" button at the bottom of the panel. */
   onEdit?: (item: DecryptedVaultItem) => void;
+  /** Shows a "Share" button at the bottom of the panel. */
+  onShare?: (item: DecryptedVaultItem) => void;
   /** Shows a "Move to Trash" button at the bottom of the panel. */
   onDelete?: (item: DecryptedVaultItem) => void;
 }) {
@@ -328,7 +352,9 @@ export function ViewItemDialog({
         {item && (
           <ViewItemContent
             item={item}
+            notice={notice}
             onEdit={onEdit && (() => onEdit(item))}
+            onShare={onShare && (() => onShare(item))}
             onDelete={onDelete && (() => onDelete(item))}
           />
         )}

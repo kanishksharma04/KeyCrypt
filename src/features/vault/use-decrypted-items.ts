@@ -46,7 +46,11 @@ const EMPTY_SECRETS = {
 };
 
 /** The item for a row with this (already decrypted) secret, missing fields filled in. */
-function toDecryptedItem(row: VaultItemRow, name: string, secret: unknown): DecryptedVaultItem {
+export function toDecryptedItem(
+  row: VaultItemRow,
+  name: string,
+  secret: unknown
+): DecryptedVaultItem {
   const base = {
     id: row.id,
     name,

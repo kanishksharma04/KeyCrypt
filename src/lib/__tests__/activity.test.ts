@@ -50,6 +50,10 @@ describe("activityLabel", () => {
       "3 items deleted from Trash after 30 days"
     );
     expect(activityLabel("vault.item.create", { type: "API_KEY" })).toBe("Item created (API key)");
+    expect(activityLabel("vault.share.created", { type: "LOGIN" })).toBe("Item shared (login)");
+    expect(activityLabel("vault.share.revoked", { type: "LOGIN" })).toBe(
+      "Stopped sharing an item (login)"
+    );
     expect(activityLabel("vault.export", { format: "csv" })).toBe(
       "Vault exported (unencrypted CSV)"
     );

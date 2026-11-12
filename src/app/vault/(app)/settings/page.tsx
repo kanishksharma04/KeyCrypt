@@ -15,6 +15,8 @@ import { ImportVault } from "@/features/vault/import-vault";
 import { listPasskeysAction } from "@/server/passkey-actions";
 import { getVaultUnlockKeysAction } from "@/server/vault-unlock-key-actions";
 import { PasskeySettings } from "@/features/vault/passkey-settings";
+import { getSharingKeyPairAction } from "@/server/sharing-actions";
+import { SharingSettings } from "@/features/vault/sharing-settings";
 
 export default async function SettingsPage() {
   const session = await auth();
@@ -24,6 +26,7 @@ export default async function SettingsPage() {
   const twoFactor = await getTwoFactorStatusAction();
   const passkeys = await listPasskeysAction();
   const unlockKeys = await getVaultUnlockKeysAction();
+  const sharingKey = await getSharingKeyPairAction();
   const vaultMeta = await db.vaultMeta.findUnique({
     where: { userId: session.user.id },
     select: { recoveryCreatedAt: true },
@@ -112,6 +115,22 @@ export default async function SettingsPage() {
         <div className="bg-card rounded-xl border p-4 shadow-xs">
           <RecoveryKitSettings
             recoveryCreatedAt={vaultMeta?.recoveryCreatedAt?.toISOString() ?? null}
+          />
+        </div>
+      </section>
+
+      {/* Sharing */}
+      <section aria-labelledby="sharing-heading" className="mb-10">
+        <h2 id="sharing-heading" className="mb-1 text-base font-semibold">
+          Sharing
+        </h2>
+        <p className="text-muted-foreground mb-4 text-sm">
+          Share an item read-only with another KeyCrypt user from its detail panel. Items are
+          encrypted in your browser for the recipient&apos;s key; the server can&apos;t read them.
+        </p>
+        <div className="bg-card rounded-xl border p-4 shadow-xs">
+          <SharingSettings
+            publicKey={sharingKey && !("error" in sharingKey) ? sharingKey.publicKey : null}
           />
         </div>
       </section>

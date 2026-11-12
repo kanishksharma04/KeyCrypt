@@ -127,6 +127,8 @@ export const rateLimiters = {
   totp: (userId: string) => isRateLimited(`totp:${userId}`, 5, 15 * MINUTE),
   /** 10 passkey sign-in attempts (options + verification) per IP per 15 minutes */
   passkey: (ip: string) => isRateLimited(`passkey:${ip}`, 10, 15 * MINUTE),
+  /** 20 share-recipient lookups (email → public key) per user per hour */
+  shareLookup: (userId: string) => isRateLimited(`share-lookup:${userId}`, 20, HOUR),
   /** 3 password reset requests per email per hour */
   passwordReset: (email: string) => isRateLimited(`reset:${email}`, 3, HOUR),
 };

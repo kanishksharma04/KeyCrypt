@@ -9,6 +9,7 @@ import {
   Moon,
   Settings as SettingsIcon,
   Sun,
+  Users,
   Vault,
   Folder as FolderIcon,
 } from "lucide-react";
@@ -124,6 +125,10 @@ export function CommandPalette() {
             <CommandItem onSelect={() => run(() => router.push("/vault/dashboard"))}>
               <LayoutDashboard aria-hidden="true" />
               Go to dashboard
+            </CommandItem>
+            <CommandItem onSelect={() => run(() => router.push("/vault/shared"))}>
+              <Users aria-hidden="true" />
+              Go to shared with me
             </CommandItem>
             <CommandItem onSelect={() => run(() => router.push("/vault/settings"))}>
               <SettingsIcon aria-hidden="true" />

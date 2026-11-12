@@ -96,3 +96,17 @@ export {
 } from "./password-strength";
 
 export { countPasswordBreaches, sha1Hex, BreachCheckError, PWNED_PASSWORDS_ORIGIN } from "./breach";
+
+export {
+  generateSharingKeyPair,
+  unwrapSharingPrivateKey,
+  importSharingPublicKey,
+  isValidSharingPublicKey,
+  sharingKeyFingerprint,
+  sealShare,
+  openShare,
+  shareAad,
+  ShareDecryptionError,
+  SHARING_PUBLIC_KEY_LENGTH,
+} from "./sharing";
+export type { SharingKeyPairRecord, SealedShare, ShareContext } from "./sharing";

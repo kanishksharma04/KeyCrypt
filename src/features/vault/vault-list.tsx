@@ -29,6 +29,7 @@ import type { FolderRow } from "@/server/folder-actions";
 import { VaultToolbar, filterVaultItems } from "./vault-toolbar";
 import { VaultItemRow } from "./vault-item-row";
 import { ViewItemDialog } from "./view-item-dialog";
+import { ShareItemDialog } from "./share-item-dialog";
 import type {
   DecryptedVaultItem,
   VaultItemRow as VaultItemRowData,
@@ -81,6 +82,7 @@ export function VaultList({
   const [createType, setCreateType] = useState<CreateType>(initialNewType ?? null);
   const [favOnly, setFavOnly] = useState(false);
   const [viewItem, setViewItem] = useState<DecryptedVaultItem | null>(null);
+  const [shareItem, setShareItem] = useState<DecryptedVaultItem | null>(null);
   const [editItem, setEditItem] = useState<DecryptedVaultItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [isPendingDelete, startDeleteTransition] = useTransition();
@@ -245,9 +247,19 @@ export function VaultList({
           setViewItem(null);
           setEditItem(item);
         }}
+        onShare={(item) => {
+          setViewItem(null);
+          setShareItem(item);
+        }}
         onDelete={(item) => {
           setViewItem(null);
           setDeleteTarget({ id: item.id, name: item.name });
+        }}
+      />
+      <ShareItemDialog
+        item={shareItem}
+        onOpenChange={(open) => {
+          if (!open) setShareItem(null);
         }}
       />
 

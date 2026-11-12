@@ -29,6 +29,10 @@ const LABELS: Record<string, string> = {
   "vault.export": "Vault exported",
   "vault.recovery.created": "Recovery key created",
   "vault.recovery.used": "Recovery key used",
+  "vault.sharing.enabled": "Sharing turned on",
+  "vault.share.created": "Item shared",
+  "vault.share.revoked": "Stopped sharing an item",
+  "vault.share.removed": "Removed an item shared with you",
 };
 
 const ITEM_TYPES: Record<string, string> = {
@@ -48,7 +52,13 @@ const EXPORT_FORMATS: Record<string, string> = {
 export function activityLabel(action: string, metadata?: unknown): string {
   const base = LABELS[action] ?? action;
   const m = (metadata ?? {}) as Record<string, unknown>;
-  if (action === "vault.item.create" && typeof m.type === "string" && ITEM_TYPES[m.type]) {
+  if (
+    (action === "vault.item.create" ||
+      action === "vault.share.created" ||
+      action === "vault.share.revoked") &&
+    typeof m.type === "string" &&
+    ITEM_TYPES[m.type]
+  ) {
     return `${base} (${ITEM_TYPES[m.type]})`;
   }
   if (action === "vault.item.purge" && m.expired === true && typeof m.count === "number") {

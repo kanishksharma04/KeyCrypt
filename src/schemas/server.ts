@@ -315,3 +315,46 @@ export const enrollVaultUnlockKeyInput = z.object({
   currentWrappedVaultKey: wrappedVaultKeySchema,
   currentWrapIv: ivSchema,
 });
+
+// ─── Read-only sharing ───────────────────────────────────────────────────────
+
+/** Share ids are UUID v4, generated in the browser (bound into the share's AAD). */
+const shareIdSchema = z
+  .string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+
+/** A user id (cuid). */
+const userIdSchema = z.string().regex(/^c[a-z0-9]{24}$/);
+
+/** ECDH P-256 public key, SPKI (91 bytes) → 124 base64 chars. The server also checks the point. */
+export const sharingPublicKeySchema = base64({ length: 124 });
+
+/** Turning sharing on: the public key and the private key encrypted under the vault key. */
+export const sharingKeyPairInput = z.object({
+  publicKey: sharingPublicKeySchema,
+  // PKCS#8 P-256 (~138 bytes) + 16-byte tag.
+  wrappedPrivateKey: base64({ min: 100, max: 400 }),
+  privateKeyIv: ivSchema,
+});
+
+export const shareRecipientLookupInput = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+});
+
+/** At most this many recipients per item. */
+export const MAX_SHARES_PER_ITEM = 20;
+
+export const shareItemInput = z.object({
+  shareId: shareIdSchema,
+  itemId: idSchema,
+  recipientId: userIdSchema,
+  type: itemTypeSchema,
+  ciphertext: ciphertextSchema,
+  iv: ivSchema,
+  ephemeralPublicKey: sharingPublicKeySchema,
+  /** The 256-bit item key wrapped with AES-GCM (32 + 16 bytes). */
+  wrappedKey: wrappedVaultKeySchema,
+  wrapIv: ivSchema,
+});
+
+export const shareIdInput = z.object({ id: shareIdSchema });

@@ -77,7 +77,8 @@ for Argon2id in a Web Worker.
 master password ──Argon2id(salt)──► KEK ──AES-GCM wrap──► wrapped vault key (stored)
 recovery key ──HKDF-SHA-256(user id)──► recovery KEK ──AES-GCM wrap──► second wrapped copy (stored)
 passkey PRF output ──HKDF-SHA-256(user id, credential id)──► PRF KEK ──AES-GCM wrap──► one copy per enrolled passkey (stored, optional)
-vault key (random AES-256-GCM) ──► items, folder names, verification blob
+vault key (random AES-256-GCM) ──► items, folder names, verification blob, sharing private key (optional)
+sharing: item key (random, per share) ──► one shared copy; ECDH P-256(ephemeral, recipient) ──HKDF──► wraps the item key
 ```
 
 - **Key derivation**: Argon2id with **64 MiB memory, 3 iterations, parallelism 1**, a 32-byte
@@ -125,6 +126,49 @@ vault key (random AES-256-GCM) ──► items, folder names, verification blob
   [Attacks not covered](#attacks-not-covered)).
 - **Folder names** are encrypted the same way, with AAD `kc:v2-folder|<userId>|<folderId>`.
   The different prefix stops a folder name being passed off as an item.
+
+### Sharing (optional, read-only)
+
+`src/lib/crypto/sharing.ts`, `src/server/sharing-actions.ts`.
+
+- **Key pairs.** A user who turns sharing on (Settings → Sharing) gets an **ECDH P-256** key pair
+  generated in the browser. The public key (SPKI) is stored in plain text in `UserKeyPair`. The
+  private key is exported once, encrypted with the vault key under AAD
+  `kc:v2-sharing-key|<userId>`, and stored only like that. In memory it is non-extractable. The
+  server refuses to replace an existing key pair. P-256 rather than X25519 because Web Crypto only
+  gained X25519 in Chrome/Edge 133, Firefox 130 and Safari 17, and KeyCrypt targets older versions
+  too. The reasoning is in the module.
+- **Sharing an item.** The owner's browser encrypts `{ name, secret }` under a **fresh AES-256-GCM
+  item key**. A login's password history is left out. The browser then makes a new ephemeral P-256
+  key pair, and ECDH with the recipient's public key plus HKDF-SHA-256 (salt `keycrypt:share:v1`,
+  info bound to the share id, recipient id and both public keys) gives a KEK that wraps the item
+  key. Both the ciphertext and the wrapped key use AAD
+  `kc:v2-share|<shareId>|<ownerId>|<recipientId>|<type>`, so the server can't move a share to
+  another row, owner, recipient or type. `SharedItem` stores the ciphertext, IVs, the ephemeral
+  public key and the wrapped item key. The owner needs no key pair of their own.
+- **Read-only snapshot.** The recipient decrypts in their browser and sees the item read-only
+  under "Shared with me". **Edits don't propagate**: the copy is the item as it was when shared.
+  Sharing again replaces the recipient's copy. Deleting the item (Trash purge), or either account,
+  deletes the share. Moving the item to Trash doesn't.
+- **Revoking** deletes the recipient's copy on the server. It can't take back what the recipient
+  already saw, copied or kept, so change the secret if that matters. The recipient can also remove
+  a share from their own list.
+- **Finding a recipient.** The owner types an email, and the server returns that account's public
+  key only if the account has turned sharing on. The answer is the same for "no account" and
+  "sharing off". This is a new email-enumeration oracle, but a narrow one. Elsewhere, sign-up,
+  sign-in and password reset don't reveal whether an email has an account. This lookup does, for
+  accounts that **opted in** to sharing, and only to signed-in users, limited to 20 lookups per
+  user per hour. The Settings screen says so before sharing is turned on.
+- **Fingerprints.** The server chooses which public key to return for an email, so a malicious
+  server could hand the owner a key of its own and read the share. The share dialog therefore shows
+  the recipient's **key fingerprint** (SHA-256 of the SPKI, 16 groups of 4 hex digits) before
+  sharing, and the recipient sees theirs in Settings → Sharing. Comparing them out of band (in
+  person, on a call) is what rules out a substituted key. Without that comparison, sharing trusts
+  the server.
+- Every action calls `auth()`, validates its input with Zod, scopes queries by the session user as
+  owner or recipient, and writes audit events (`vault.sharing.enabled`, `vault.share.created`,
+  `vault.share.revoked`, `vault.share.removed`). Sharing events go only in the acting user's
+  activity log, because log entries carry the acting request's IP and browser.
 
 ### Account security (separate from the vault)
 
@@ -227,6 +271,9 @@ folder names.
 - for each passkey: its credential id, public key, signature counter, name, and when it was added
   and last used; WebAuthn challenges for 5 minutes at most; for passkeys set up to unlock the vault,
   a copy of the vault key wrapped under the passkey's PRF-derived key (useless without the passkey);
+- for sharing (if turned on): each user's sharing **public key** and their private key encrypted
+  under the vault key; for each share, **who shared with whom**, which item and its type, when, and
+  the ciphertext and wrapped item key (useless without the recipient's private key);
 - an **audit log** of account events with timestamp, **IP address and browser (user agent)**,
   item type on create and export format, kept for **180 days** (older entries are deleted by a
   daily job, `GET /api/cron/prune-audit`, and, where no scheduler runs, by the server itself at most
@@ -254,6 +301,7 @@ browser.
 | Network eavesdropping or tampering              | HTTPS with HSTS in production. Even without TLS, vault data is ciphertext (but see "malicious JavaScript").                                                                                                      |
 | Credential stuffing and brute force on sign-in  | Argon2id account hashes, per-IP and per-email rate limits, the same response for unknown emails, optional TOTP.                                                                                                  |
 | Stolen session cookie                           | The vault still needs the master password. Destructive actions need the account password. Sessions can be revoked everywhere.                                                                                    |
+| Server or user moving a shared copy             | Share ciphertext and wrapped key are bound to share id, owner, recipient and type (AAD); the KEK is bound to both public keys. Covered by unit tests.                                                            |
 | Other users (IDOR)                              | Every server action and query is scoped by the session user's id; ids in updates and deletes are filtered by owner. Covered by integration tests.                                                                |
 | XSS                                             | React escaping, a nonce-based CSP with no `unsafe-inline` scripts, `frame-ancestors 'none'`, and `connect-src` limited to the app and HIBP.                                                                      |
 | Clickjacking                                    | `frame-ancestors 'none'` and `X-Frame-Options`.                                                                                                                                                                  |
@@ -299,6 +347,16 @@ browser.
   timestamps are stored in plain text and are not authenticated, so the server can change them
   without the browser noticing. Item types are bound by the AAD; a changed type makes decryption
   fail.
+- **A substituted public key when sharing.** A malicious server can return its own public key for
+  a recipient's email and read anything shared "with" them. Only comparing key fingerprints out of
+  band rules this out; KeyCrypt can't check it for the user.
+- **Taking back a shared secret.** Revoking deletes the recipient's copy on the server, but they
+  may already have seen or copied it. A shared copy is also a snapshot: if the owner changes the
+  password and doesn't share again, the recipient keeps the old one. The server can withhold
+  shares or keep serving a revoked one, as with items.
+- **Who shares with whom.** Sharing metadata (the two accounts, the item, its type and the time)
+  is visible to the server, and the recipient lookup tells a signed-in user whether an email
+  belongs to an account with sharing on (rate limited).
 - **Denial of service and data loss.** The operator can stop serving the vault altogether. Keep
   encrypted exports as backups.
 - **Side channels in the browser**, such as memory inspection while the vault is unlocked.

@@ -36,8 +36,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             Your <strong>decrypted data</strong>: item names, usernames, passwords, URLs, notes, API
-            keys, Wi-Fi passwords, authenticator (TOTP) secrets and folder names. All of these are
-            encrypted in your browser with AES-256-GCM before they are uploaded.
+            keys, Wi-Fi passwords, authenticator (TOTP) secrets, folder names and the contents of
+            items shared with you or by you. All of these are encrypted in your browser with
+            AES-256-GCM before they are uploaded.
           </li>
         </ul>
       </LegalSection>
@@ -71,6 +72,13 @@ export default function PrivacyPage() {
             when it was added and last used. The private key never leaves your device. If you let a
             passkey unlock your vault, we also store a copy of your vault key encrypted with a key
             only that passkey can produce.
+          </li>
+          <li>
+            <strong>Sharing</strong> (if you turn it on): your sharing public key, and your private
+            key encrypted with your vault key. For each item you share, or that is shared with you:
+            who shared it with whom, the item&apos;s type and when, plus an encrypted copy only the
+            recipient can open. Anyone signed in to KeyCrypt can find out whether an email belongs
+            to an account with sharing turned on.
           </li>
           <li>
             <strong>An activity log</strong> of account events (for example sign-ins, item changes,
@@ -127,9 +135,10 @@ export default function PrivacyPage() {
         <p>
           You can export your vault at any time from Settings → Export, as an encrypted file or a
           plain CSV. You can <strong>delete your account</strong> from Settings: this immediately
-          and permanently deletes your account, your vault and folders, your activity log and any
-          pending email links. It can&apos;t be undone. Database backups kept by the operator may
-          still contain your data until they are replaced; your vault stays encrypted in them.
+          and permanently deletes your account, your vault and folders, items you shared or were
+          shared with you, your activity log and any pending email links. It can&apos;t be undone.
+          Database backups kept by the operator may still contain your data until they are replaced;
+          your vault stays encrypted in them.
         </p>
       </LegalSection>
 

@@ -33,16 +33,20 @@ model User {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  accounts       Account[]
-  sessions       Session[]
+  accounts        Account[]
+  sessions        Session[]
   // WebAuthn passkeys for signing in (Settings → Passkeys). Never used for the vault key.
-  authenticators Authenticator[]
+  authenticators  Authenticator[]
   // The vault key wrapped under keys from passkeys (WebAuthn PRF), for "Unlock with passkey".
   vaultUnlockKeys VaultUnlockKey[]
-  vaultMeta      VaultMeta?
-  vaultItems     VaultItem[]
-  folders        Folder[]
-  auditLogs      AuditLog[]
+  // Read-only sharing: this user's key pair (if sharing is on), and shares sent and received.
+  sharingKeyPair  UserKeyPair?
+  sharesSent      SharedItem[]     @relation("SharesSent")
+  sharesReceived  SharedItem[]     @relation("SharesReceived")
+  vaultMeta       VaultMeta?
+  vaultItems      VaultItem[]
+  folders         Folder[]
+  auditLogs       AuditLog[]
 
   @@index([email])
 }
@@ -214,8 +218,10 @@ model VaultItem {
   // 30 days later by the daily cron (src/app/api/cron/prune-audit).
   deletedAt  DateTime?
 
-  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  folder Folder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folder Folder?      @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  // Read-only copies sent to other users (deleted with the item).
+  shares SharedItem[]
 
   @@index([userId])
   @@index([folderId])
@@ -239,6 +245,50 @@ enum VaultItemType {
 // with the vault key (AES-256-GCM, AAD bound to user + folder id); the server
 // stores only the ciphertext. The id is generated in the browser (UUID v4) so
 // it can be bound into the AAD before the folder is created.
+// A user's key pair for receiving shared items (src/lib/crypto/sharing.ts),
+// generated in the browser when they turn sharing on.
+model UserKeyPair {
+  userId            String   @id
+  // ECDH P-256 public key (SPKI, base64). Plain text: returned to people who
+  // share with this user. Its fingerprint is shown for out-of-band comparison.
+  publicKey         String
+  // The PKCS#8 private key, AES-GCM encrypted with the vault key
+  // (AAD "kc:v2-sharing-key|userId"). Never decrypted on the server.
+  wrappedPrivateKey String
+  privateKeyIv      String
+  createdAt         DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// A read-only copy of one item, encrypted for one recipient. A snapshot: later
+// edits to the item are not sent; sharing again replaces it.
+model SharedItem {
+  // UUID generated in the browser (bound into the AAD before upload).
+  id                 String        @id
+  ownerId            String
+  recipientId        String
+  itemId             String
+  // Plain text, like VaultItem.type (also bound into the AAD).
+  type               VaultItemType
+  // AES-GCM ciphertext of { name, secret } under a fresh per-share item key.
+  ciphertext         String        @db.Text
+  iv                 String
+  // The item key wrapped for the recipient: ECDH(ephemeral, recipient) → HKDF → AES-GCM.
+  ephemeralPublicKey String
+  wrappedKey         String
+  wrapIv             String
+  createdAt          DateTime      @default(now())
+
+  owner     User      @relation("SharesSent", fields: [ownerId], references: [id], onDelete: Cascade)
+  recipient User      @relation("SharesReceived", fields: [recipientId], references: [id], onDelete: Cascade)
+  item      VaultItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, recipientId])
+  @@index([ownerId])
+  @@index([recipientId])
+}
+
 model Folder {
   id             String   @id
   userId         String
