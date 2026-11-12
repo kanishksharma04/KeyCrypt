@@ -131,6 +131,7 @@ describe("UnlockForm (v2 vault)", () => {
     render(<UnlockForm meta={v2Meta} userId={USER_ID} unlockKeys={keys} />);
     await user.type(screen.getByLabelText("Master password"), MASTER);
     expect(screen.queryByRole("button", { name: "Unlock with passkey" })).toBeNull();
+    expect(screen.getByText("Why two passwords?")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Unlock vault" }));
     await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/vault"));
   });

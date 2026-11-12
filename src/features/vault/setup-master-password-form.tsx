@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FieldError } from "@/features/auth/field-error";
 import { ConfirmPasswordDialog } from "@/components/shared/confirm-password-dialog";
+import { WhyTwoPasswords } from "@/components/shared/why-two-passwords";
 import { isSameAsAccountPassword, PASSWORD_REUSE_ERROR } from "@/lib/password-reuse";
 
 export function SetupMasterPasswordForm({ userId }: { userId: string }) {
@@ -124,6 +125,7 @@ export function SetupMasterPasswordForm({ userId }: { userId: string }) {
           It must be different from your account password. Your account password is sent to our
           server each time you sign in, so reusing it would let the server unlock your vault.
         </p>
+        <WhyTwoPasswords />
 
         {serverError && (
           <div

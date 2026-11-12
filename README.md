@@ -13,7 +13,7 @@ KeyCrypt encrypts the contents of every vault item in your browser before it rea
 
 ## Security model
 
-The full [threat model](docs/threat-model.md) covers assets, attackers, trust boundaries, crypto v2 and what is (and isn't) defended. To report a vulnerability, see [SECURITY.md](SECURITY.md) (GitHub private vulnerability reporting; also in [`/.well-known/security.txt`](public/.well-known/security.txt)).
+The full [threat model](docs/threat-model.md) covers assets, attackers, trust boundaries, crypto v2 and what is (and isn't) defended. Why there are two passwords (account and master), and the alternatives considered, is in [ADR 0001](docs/adr/0001-account-and-master-password.md). To report a vulnerability, see [SECURITY.md](SECURITY.md) (GitHub private vulnerability reporting; also in [`/.well-known/security.txt`](public/.well-known/security.txt)).
 
 | What the server stores                                                                                                                                                                | What the server never sees                                        |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -498,7 +498,7 @@ Release notes live in [CHANGELOG.md](CHANGELOG.md). Pushing a `v*.*.*` tag that 
 │   ├── schema.prisma
 │   └── migrations/             # Prisma Migrate history (0_init = baseline)
 ├── e2e/                        # Playwright specs (app, Docker smoke test, extension)
-├── docs/                       # threat-model.md
+├── docs/                       # threat-model.md, adr/ (architecture decisions)
 ├── scripts/                    # vercel-build.mjs, check-env.mjs
 ├── CHANGELOG.md
 ├── LICENSE                     # MIT

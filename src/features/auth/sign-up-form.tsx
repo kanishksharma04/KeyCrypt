@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { WhyTwoPasswords } from "@/components/shared/why-two-passwords";
 import { signUpAction } from "@/server/auth-actions";
 import { signUpSchema, type SignUpInput } from "@/schemas/auth";
 import { FieldError } from "./field-error";
@@ -158,6 +159,12 @@ export function SignUpForm() {
         />
         <FieldError id="confirm-error" message={errors.confirmPassword?.message} />
       </div>
+
+      <p className="text-muted-foreground text-xs">
+        This is your account password. After signing in you&apos;ll choose a separate master
+        password that encrypts your vault.
+      </p>
+      <WhyTwoPasswords />
 
       <Button type="submit" className="w-full" disabled={isPending}>
         {isPending && <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />}

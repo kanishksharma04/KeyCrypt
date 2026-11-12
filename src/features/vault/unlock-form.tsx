@@ -14,6 +14,7 @@ import { SignOutButton } from "@/components/shared/sign-out-button";
 import { ConfirmPasswordDialog } from "@/components/shared/confirm-password-dialog";
 import { FieldError } from "@/features/auth/field-error";
 import { PadlockIcon } from "@/components/shared/design-icons";
+import { WhyTwoPasswords } from "@/components/shared/why-two-passwords";
 import type { VaultMetaForUnlock } from "@/server/vault-actions";
 import { unlockVault, upgradeVaultToV2 } from "./vault-crypto";
 import { RecoveryUnlock } from "./recovery-unlock";
@@ -197,6 +198,7 @@ export function UnlockForm({ meta, userId, unlockKeys = [] }: UnlockFormProps) {
           <Shield className="size-4 shrink-0" strokeWidth={1.6} aria-hidden="true" />
           Decryption happens on this device. Your master password is never sent anywhere.
         </p>
+        <WhyTwoPasswords className="mt-4" />
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[13.5px]">
           {canRecover ? (
