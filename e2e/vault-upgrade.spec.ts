@@ -92,7 +92,7 @@ test("a v1 vault is upgraded to v2 on unlock and keeps every item", async ({ pag
   await page.goto("/auth/signin");
   await page.locator("#email").fill(ACCOUNT.email);
   await page.locator("#password").fill(ACCOUNT.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
   // First unlock: v1 → one-time upgrade, confirmed with the account password.
   await unlock(page);

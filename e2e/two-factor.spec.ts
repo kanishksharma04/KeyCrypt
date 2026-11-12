@@ -23,7 +23,7 @@ async function confirmAccountPassword(page: Page, buttonName: string) {
 async function signInWithPassword(page: Page) {
   await page.locator("#email").fill(ACCOUNT.email);
   await page.locator("#password").fill(ACCOUNT.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
 test("turn on two-factor sign-in, sign in with a code, turn it off", async ({ page }) => {

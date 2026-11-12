@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { authConfig } from "@/lib/auth.config";
 import { authorizeCredentials } from "@/lib/authorize-credentials";
+import { authorizePasskey } from "@/lib/authorize-passkey";
 import { checkTokenVersion } from "@/lib/session-version";
 
 // Full (Node.js) Auth.js config: extends the edge-safe src/lib/auth.config.ts
@@ -26,6 +27,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       // live in authorizeCredentials (src/lib/authorize-credentials.ts).
       authorize: (credentials, request) => authorizeCredentials(credentials, request),
     }),
+    // Passkey sign-in: a second Credentials provider whose authorize() verifies
+    // a WebAuthn assertion (src/lib/authorize-passkey.ts). Same JWT session.
+    Credentials({
+      id: "passkey",
+      name: "Passkey",
+      credentials: {
+        challengeId: { type: "text" },
+        response: { type: "text" },
+      },
+      authorize: (credentials, request) => authorizePasskey(credentials, request),
+    }),
   ],
 
   callbacks: {
@@ -45,8 +57,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
 
   events: {
-    async signIn({ user, isNewUser }) {
+    async signIn({ user, account, isNewUser }) {
       if (!user.id) return;
+      if (account?.provider === "passkey") {
+        await logAudit(user.id, "auth.passkey.signin");
+        return;
+      }
       await logAudit(user.id, isNewUser ? "auth.signup.oauth" : "auth.signin");
     },
   },

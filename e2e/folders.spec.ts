@@ -40,7 +40,7 @@ test("folders: create, move, filter, rename, palette, delete", async ({ page }) 
   await expect(page).toHaveURL(/\/auth\/signin$/);
   await page.locator("#email").fill(ACCOUNT.email);
   await page.locator("#password").fill(ACCOUNT.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/vault\/setup$/);
   await page.locator("#masterPassword").fill(MASTER);
   await page.locator("#confirmPassword").fill(MASTER);

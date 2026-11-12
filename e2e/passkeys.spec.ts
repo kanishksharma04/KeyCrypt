@@ -1,0 +1,94 @@
+import { expect, test, type Page } from "@playwright/test";
+import { saveRecoveryKit } from "./recovery-kit";
+
+// Passkey sign-in with Chrome's virtual authenticator (DevTools protocol): add a
+// passkey in Settings, sign out, sign in with it. The vault stays locked.
+
+const run = Date.now();
+const ACCOUNT = { email: `e2e-passkey-${run}@test.local`, password: "Account-Pass-123!" };
+const MASTER = "Passkey-Master-Pass-1!";
+
+async function confirmAccountPassword(page: Page, buttonName: string) {
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("#confirm-account-password").fill(ACCOUNT.password);
+  await dialog.getByRole("button", { name: buttonName }).click();
+}
+
+async function signUpWithVault(page: Page) {
+  await page.goto("/auth/signup");
+  await page.locator("#name").fill("Passkey User");
+  await page.locator("#email").fill(ACCOUNT.email);
+  await page.locator("#password").fill(ACCOUNT.password);
+  await page.locator("#confirmPassword").fill(ACCOUNT.password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/auth\/signin$/);
+  await page.locator("#email").fill(ACCOUNT.email);
+  await page.locator("#password").fill(ACCOUNT.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/vault\/setup$/);
+  await page.locator("#masterPassword").fill(MASTER);
+  await page.locator("#confirmPassword").fill(MASTER);
+  await page.getByRole("button", { name: "Create vault" }).click();
+  await confirmAccountPassword(page, "Create vault");
+  await saveRecoveryKit(page);
+}
+
+test("add a passkey, then sign in with it; the vault still needs the master password", async ({
+  page,
+  context,
+}) => {
+  // A platform authenticator with user verification, like Touch ID or Windows Hello.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+
+  await signUpWithVault(page);
+
+  // Settings → Passkeys (an in-app link: a reload would lock the vault). Needs
+  // the account password first.
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/vault\/settings$/);
+  await page.locator("#passkey-name").fill("Test laptop");
+  await page.getByRole("button", { name: "Add a passkey" }).click();
+  await confirmAccountPassword(page, "Continue");
+  // (also listed under Recent activity)
+  await expect(page.getByText("Passkey added").first()).toBeVisible();
+  const list = page.getByRole("list", { name: "Your passkeys" });
+  await expect(list.getByText("Test laptop")).toBeVisible();
+  const { credentials } = await cdp.send("WebAuthn.getCredentials", { authenticatorId });
+  expect(credentials).toHaveLength(1);
+  expect(credentials[0]?.isResidentCredential).toBe(true);
+
+  // Sign out, then sign in with the passkey: no email, no account password.
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/auth\/signin/);
+  await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+  await expect(page).toHaveURL(/\/vault\/unlock$/);
+  // The account is signed in, but the vault is still locked behind the master password.
+  await expect(page.locator("#masterPassword")).toBeVisible();
+  await page.locator("#masterPassword").fill(MASTER);
+  await page.getByRole("button", { name: "Unlock vault" }).click();
+  await expect(page).toHaveURL(/\/vault$/);
+
+  // The activity log shows the passkey events.
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/vault\/settings$/);
+  await expect(page.getByText("Signed in with a passkey").first()).toBeVisible();
+  await expect(page.getByText("Passkey added").first()).toBeVisible();
+
+  // Removing it needs the account password again.
+  await list.getByRole("button", { name: "Remove Test laptop" }).click();
+  await confirmAccountPassword(page, "Remove passkey");
+  await expect(page.getByText("Passkey removed").first()).toBeVisible();
+  await expect(page.getByRole("list", { name: "Your passkeys" })).toHaveCount(0);
+});

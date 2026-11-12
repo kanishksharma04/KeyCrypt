@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { signInSchema, type SignInInput } from "@/schemas/auth";
 import { FieldError } from "./field-error";
+import { PasskeySignInButton } from "./passkey-sign-in-button";
 
 interface SignInFormProps {
   /** Shown above the form, e.g. after the account was deleted. */
@@ -167,6 +168,8 @@ export function SignInForm({ notice }: SignInFormProps = {}) {
         {isPending && <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />}
         {isPending ? "Signing in…" : needsCode ? "Verify" : "Sign in"}
       </Button>
+
+      {!needsCode && <PasskeySignInButton onError={setServerError} />}
 
       <p className="text-muted-foreground text-center text-sm">
         Don&apos;t have an account?{" "}

@@ -242,3 +242,64 @@ export const verifyEmailInput = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   token: tokenSchema,
 });
+
+// ─── Passkeys (WebAuthn) ─────────────────────────────────────────────────────
+// Shape checks only; @simplewebauthn/server verifies the content.
+
+const base64url = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .regex(/^[A-Za-z0-9_-]+$/);
+
+export const passkeyNameSchema = z.string().trim().min(1).max(50);
+
+export const registrationResponseSchema = z.object({
+  id: base64url(1024),
+  rawId: base64url(1024),
+  type: z.literal("public-key"),
+  response: z.object({
+    clientDataJSON: base64url(8192),
+    attestationObject: base64url(65_536),
+    transports: z.array(z.string().max(32)).max(10).optional(),
+    authenticatorData: base64url(65_536).optional(),
+    publicKey: base64url(8192).optional(),
+    publicKeyAlgorithm: z.number().int().optional(),
+  }),
+  authenticatorAttachment: z.enum(["platform", "cross-platform"]).optional(),
+  clientExtensionResults: z.record(z.unknown()),
+});
+
+export const authenticationResponseSchema = z.object({
+  id: base64url(1024),
+  rawId: base64url(1024),
+  type: z.literal("public-key"),
+  response: z.object({
+    clientDataJSON: base64url(8192),
+    authenticatorData: base64url(65_536),
+    signature: base64url(8192),
+    userHandle: base64url(1024).optional(),
+  }),
+  authenticatorAttachment: z.enum(["platform", "cross-platform"]).optional(),
+  clientExtensionResults: z.record(z.unknown()),
+});
+
+export const finishPasskeyRegistrationInput = z.object({
+  response: registrationResponseSchema,
+  name: passkeyNameSchema,
+});
+
+export const passkeyIdInput = z.object({ credentialId: base64url(1024) });
+
+export const renamePasskeyInput = z.object({
+  credentialId: base64url(1024),
+  name: passkeyNameSchema,
+});
+
+/** What the "passkey" Credentials provider receives from the sign-in page. */
+export const passkeySignInCredentials = z.object({
+  challengeId: z.string().regex(/^c[a-z0-9]{24}$/),
+  /** The browser's AuthenticationResponseJSON, as a JSON string. */
+  response: z.string().min(2).max(100_000),
+});

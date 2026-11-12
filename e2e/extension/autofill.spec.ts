@@ -107,7 +107,7 @@ test("unlocks locally and fills a login form", async ({ baseURL }) => {
   await expect(app).toHaveURL(/\/auth\/signin$/);
   await app.locator("#email").fill(ACCOUNT.email);
   await app.locator("#password").fill(ACCOUNT.password);
-  await app.getByRole("button", { name: "Sign in" }).click();
+  await app.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(app).toHaveURL(/\/vault\/setup$/);
   await app.locator("#masterPassword").fill(MASTER);
   await app.locator("#confirmPassword").fill(MASTER);

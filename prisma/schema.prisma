@@ -35,7 +35,7 @@ model User {
 
   accounts       Account[]
   sessions       Session[]
-  // WebAuthn passkey authenticators (scaffolded; no UI yet)
+  // WebAuthn passkeys for signing in (Settings → Passkeys). Never used for the vault key.
   authenticators Authenticator[]
   vaultMeta      VaultMeta?
   vaultItems     VaultItem[]
@@ -91,19 +91,41 @@ model VerificationToken {
 
 // WebAuthn passkey authenticators — scaffolded with no UI yet. Intended as a
 // login factor only; it never touches the vault key.
+// A passkey (WebAuthn credential) for signing in to the account. The public
+// key and counter only; the private key never leaves the user's authenticator.
 model Authenticator {
-  credentialID         String  @unique
+  /// Credential id, base64url.
+  credentialID         String    @unique
   userId               String
   providerAccountId    String
+  /// COSE public key, base64url.
   credentialPublicKey  String
+  /// Signature counter: a sign-in must report a higher one (0 = not supported).
   counter              Int
   credentialDeviceType String
   credentialBackedUp   Boolean
   transports           String?
+  /// Label the user chose ("Laptop", "Phone").
+  name                 String    @default("Passkey")
+  createdAt            DateTime  @default(now())
+  lastUsedAt           DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([userId, credentialID])
+}
+
+// A WebAuthn challenge, single use, valid for a few minutes. userId is set for
+// registration (signed in) and null for passkey sign-in (no session yet).
+model WebAuthnChallenge {
+  id        String   @id @default(cuid())
+  challenge String
+  purpose   String
+  userId    String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
 }
 
 // ─── Vault models ─────────────────────────────────────────────────────────────

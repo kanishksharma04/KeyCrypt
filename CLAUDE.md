@@ -25,6 +25,12 @@ and decryption happens in the browser.
   atomically (`src/lib/two-factor.ts`). `authorize()` throws `TOTP_REQUIRED` /
   `TOTP_INVALID` after the password check; code attempts are rate limited per user. Turning
   it on or off needs a recent account-password confirmation; disabling also needs a code.
+- **Passkeys (sign-in only)**: WebAuthn via `@simplewebauthn/server`/`browser` (pinned exact),
+  `src/lib/webauthn.ts` (rpID/origin from `NEXT_PUBLIC_APP_URL`, single-use 5-minute challenges in
+  `WebAuthnChallenge`, counter check), stored in `Authenticator`. Sign-in is a second Credentials
+  provider `passkey` (`src/lib/authorize-passkey.ts`, UV required, counts as 2FA). Add/remove need
+  `requireRecentReauth`; audit `auth.passkey.added/removed/signin`. Passkeys never touch the vault
+  key. Tests use `src/test/integration/soft-authenticator.ts` and a CDP virtual authenticator.
 - **Sessions**: Auth.js JWTs, 7-day max age, revocable by bumping `User.tokenVersion`
   (checked at most every 60 s in the jwt callback, `src/lib/session-version.ts`).
   "Sign out of all devices" and password reset both bump it.

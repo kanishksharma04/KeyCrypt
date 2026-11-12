@@ -90,7 +90,7 @@ async function signUpWithVault(baseURL: string): Promise<Page> {
   await expect(app).toHaveURL(/\/auth\/signin$/);
   await app.locator("#email").fill(ACCOUNT.email);
   await app.locator("#password").fill(ACCOUNT.password);
-  await app.getByRole("button", { name: "Sign in" }).click();
+  await app.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(app).toHaveURL(/\/vault\/setup$/);
   await app.locator("#masterPassword").fill(MASTER);
   await app.locator("#confirmPassword").fill(MASTER);
@@ -185,7 +185,7 @@ test("stays unlocked, fills TOTP codes and offers to save new logins", async ({ 
   await expect(app).toHaveURL(/\/auth\/signin/);
   await app.locator("#email").fill(ACCOUNT.email);
   await app.locator("#password").fill(ACCOUNT.password);
-  await app.getByRole("button", { name: "Sign in" }).click();
+  await app.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(app).toHaveURL(/\/vault/);
   popup = await openPopup(`${TEST_PAGE_ORIGIN}/otp`);
   await expect(popup.locator("#master-password")).toBeVisible();

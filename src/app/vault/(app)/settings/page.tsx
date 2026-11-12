@@ -12,6 +12,8 @@ import { getTwoFactorStatusAction } from "@/server/two-factor-actions";
 import { TwoFactorSettings } from "@/features/vault/two-factor-settings";
 import { DeleteAccount } from "@/features/vault/delete-account";
 import { ImportVault } from "@/features/vault/import-vault";
+import { listPasskeysAction } from "@/server/passkey-actions";
+import { PasskeySettings } from "@/features/vault/passkey-settings";
 
 export default async function SettingsPage() {
   const session = await auth();
@@ -19,6 +21,7 @@ export default async function SettingsPage() {
 
   const activity = await getRecentActivityAction();
   const twoFactor = await getTwoFactorStatusAction();
+  const passkeys = await listPasskeysAction();
   const vaultMeta = await db.vaultMeta.findUnique({
     where: { userId: session.user.id },
     select: { recoveryCreatedAt: true },
@@ -73,6 +76,21 @@ export default async function SettingsPage() {
               ? { enabled: false, backupCodesLeft: 0, available: false }
               : twoFactor)}
           />
+        </div>
+      </section>
+
+      {/* Passkeys */}
+      <section aria-labelledby="passkeys-heading" className="mb-10">
+        <h2 id="passkeys-heading" className="mb-1 text-base font-semibold">
+          Passkeys
+        </h2>
+        <p className="text-muted-foreground mb-4 text-sm">
+          Sign in with your device&apos;s fingerprint, face or PIN instead of your account password.
+          A passkey signs you in to your account only: your vault still asks for your master
+          password.
+        </p>
+        <div className="bg-card rounded-xl border p-4 shadow-xs">
+          <PasskeySettings passkeys={"error" in passkeys ? [] : passkeys} />
         </div>
       </section>
 

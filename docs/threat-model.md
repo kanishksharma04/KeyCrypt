@@ -125,8 +125,15 @@ vault key (random AES-256-GCM) ──► items, folder names, verification blob
 - **Two-factor sign-in (optional)**: TOTP. The secret is encrypted on the server with AES-256-GCM
   under `TOTP_ENCRYPTION_KEY` (the server can decrypt it; it has to, to check codes). There are
   10 one-time backup codes, stored as Argon2 hashes.
-- **Rate limits**: per IP and per email on sign-in, and per user on re-authentication and 2FA
-  codes (`src/lib/rate-limit.ts`).
+- **Passkeys (optional)**: WebAuthn credentials for signing in to the account
+  (`src/lib/webauthn.ts`, `@simplewebauthn/server`). Discoverable, with user verification required;
+  the relying-party ID and origin come from `NEXT_PUBLIC_APP_URL`. Challenges are stored on the
+  server, valid for 5 minutes and single use; the signature counter must increase (a cloned key is
+  refused). A passkey with user verification counts as both factors, so TOTP isn't asked for on top.
+  Adding or removing one needs a recent account-password confirmation. **Passkeys never touch the
+  vault key**: after a passkey sign-in the vault is still locked behind the master password.
+- **Rate limits**: per IP and per email on sign-in, per IP on passkey sign-in, and per user on
+  re-authentication and 2FA codes (`src/lib/rate-limit.ts`).
 
 ### Exports
 
@@ -202,6 +209,8 @@ folder names.
 - vault metadata: salt, KDF parameters, the wrapped vault key (two copies with a recovery key) and
   the verification blob;
 - the TOTP secret (encrypted with a server key the server holds) and backup-code hashes;
+- for each passkey: its credential id, public key, signature counter, name, and when it was added
+  and last used; WebAuthn challenges for 5 minutes at most;
 - an **audit log** of account events with timestamp, **IP address and browser (user agent)**,
   item type on create and export format, kept for **180 days** (older entries are deleted by a
   daily job, `GET /api/cron/prune-audit`, and, where no scheduler runs, by the server itself at most
@@ -247,8 +256,11 @@ browser.
   access to an unlocked browser can read the master password or decrypted data. KeyCrypt can't
   protect secrets on a device the attacker controls.
 - **Phishing.** A look-alike site can capture the account password, the master password and TOTP
-  codes. Two-factor sign-in by TOTP does not stop real-time phishing. Passkeys (WebAuthn) are a
-  planned follow-up.
+  codes. Two-factor sign-in by TOTP does not stop real-time phishing. **Passkey sign-in** is
+  phishing-resistant for the account (the browser only uses a passkey on the origin it was made
+  for, and the server checks the origin), but only if the user signs in with the passkey: the
+  account password still works, and the vault is still unlocked by typing the master password,
+  which a look-alike page can capture.
 - **Weak master passwords.** Argon2id slows offline guessing but can't save a password that's in
   a wordlist. The setup and change forms show a strength meter (zxcvbn), but the user chooses.
 - **Metadata analysis.** Item types, counts, sizes, timestamps, favourites, folder membership and

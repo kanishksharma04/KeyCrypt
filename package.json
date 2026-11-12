@@ -51,6 +51,8 @@
     "@hookform/resolvers": "^5.4.0",
     "@node-rs/argon2": "^2.0.2",
     "@prisma/client": "^6.19.3",
+    "@simplewebauthn/browser": "14.0.0",
+    "@simplewebauthn/server": "14.0.0",
     "@upstash/ratelimit": "^2.2.1",
     "@upstash/redis": "^1.41.0",
     "@zxcvbn-ts/core": "4.2.0",

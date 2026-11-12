@@ -23,7 +23,7 @@ test("sign up, set up the vault and add an item on the Docker image", async ({ p
   await expect(page).toHaveURL(/\/auth\/signin$/);
   await page.locator("#email").fill(ACCOUNT.email);
   await page.locator("#password").fill(ACCOUNT.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
   await expect(page).toHaveURL(/\/vault\/setup$/);
   await page.locator("#masterPassword").fill(MASTER);

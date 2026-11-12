@@ -41,6 +41,9 @@ describe("activityLabel", () => {
     expect(activityLabel("vault.master_password.changed")).toBe("Master password changed");
     expect(activityLabel("vault.item.delete")).toBe("Item deleted");
     expect(activityLabel("vault.item.trash")).toBe("Item moved to Trash");
+    expect(activityLabel("auth.passkey.added")).toBe("Passkey added");
+    expect(activityLabel("auth.passkey.removed")).toBe("Passkey removed");
+    expect(activityLabel("auth.passkey.signin")).toBe("Signed in with a passkey");
     expect(activityLabel("vault.item.restore")).toBe("Item restored from Trash");
     expect(activityLabel("vault.item.purge", { count: 1 })).toBe("Item deleted forever");
     expect(activityLabel("vault.item.purge", { count: 3, expired: true })).toBe(

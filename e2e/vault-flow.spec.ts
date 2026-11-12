@@ -92,7 +92,7 @@ test("sign up, store four items, change master password, and read them all back"
   // Sign in → no vault yet → setup.
   await page.locator("#email").fill(ACCOUNT.email);
   await page.locator("#password").fill(ACCOUNT.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/vault\/setup$/);
 
   // The master password may not equal the account password (checked in the browser).

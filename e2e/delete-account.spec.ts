@@ -21,7 +21,7 @@ async function confirmAccountPassword(page: Page, buttonName: string) {
 async function signIn(page: Page) {
   await page.locator("#email").fill(ACCOUNT.email);
   await page.locator("#password").fill(ACCOUNT.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
 test("delete the account from settings", async ({ page }) => {
