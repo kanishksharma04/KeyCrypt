@@ -17,8 +17,14 @@ import { SecureNoteDialog } from "../secure-note-dialog";
 import { ApiKeyDialog } from "../api-key-dialog";
 import { WifiPasswordDialog } from "../wifi-password-dialog";
 import { OtpSecretDialog } from "../otp-secret-dialog";
+import { SshKeyDialog } from "../ssh-key-dialog";
+import { PaymentCardDialog } from "../payment-card-dialog";
+import { IdentityDialog } from "../identity-dialog";
 
 const USER_ID = "cuser000000000000000000001";
+// A throwaway key's public half (ssh-keygen -t ed25519).
+const SSH_PUBLIC_KEY =
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHsWSZklbBUMUnxGPjDjMlwUAH4sX1kffb1/9Y5fv0bJ test@keycrypt";
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const createVaultItemAction = vi.fn();
@@ -156,6 +162,77 @@ const CASES: Case[] = [
     },
     sensitive: ["Pl41ntext-Pw-2!", "JBSWY3DPEHPK3PXP"],
   },
+  {
+    type: "SSH_KEY",
+    Dialog: SshKeyDialog,
+    nameField: "ssh-name",
+    name: "Work laptop",
+    fields: {
+      "ssh-private-key": "pl41ntext-private-key-material",
+      "ssh-public-key": SSH_PUBLIC_KEY,
+      "ssh-passphrase": "Pl41ntext-SSH-Passphrase",
+      "ssh-notes": "ssh-notes-secret",
+    },
+    secret: {
+      privateKey: "pl41ntext-private-key-material",
+      publicKey: SSH_PUBLIC_KEY,
+      // Computed in the browser (matches `ssh-keygen -lf`).
+      fingerprint: "SHA256:BZs87rCBW24P5wETnuzfGAve7N+V4TxbUAU9Ler+f4U",
+      passphrase: "Pl41ntext-SSH-Passphrase",
+      notes: "ssh-notes-secret",
+    },
+    sensitive: ["pl41ntext-private-key-material", "Pl41ntext-SSH-Passphrase", "ssh-notes-secret"],
+  },
+  {
+    type: "PAYMENT_CARD",
+    Dialog: PaymentCardDialog,
+    nameField: "card-name",
+    name: "Personal Visa",
+    fields: {
+      "card-cardholder": "Pl41ntext Cardholder",
+      "card-number": "4242 4242 4242 4242",
+      "card-expiry": "4/2029",
+      "card-cvv": "987",
+      "card-notes": "card-notes-secret",
+    },
+    secret: {
+      cardholder: "Pl41ntext Cardholder",
+      number: "4242 4242 4242 4242",
+      expiry: "04/29", // normalised
+      cvv: "987",
+      brand: "Visa", // derived from the number
+      notes: "card-notes-secret",
+    },
+    sensitive: ["4242 4242", "4242424242424242", "Pl41ntext Cardholder", "card-notes-secret"],
+  },
+  {
+    type: "IDENTITY",
+    Dialog: IdentityDialog,
+    nameField: "identity-name",
+    name: "Personal",
+    fields: {
+      "identity-full-name": "Pl41ntext Person",
+      "identity-email": "pl41ntext@person.test",
+      "identity-phone": "+44 20 7946 0000",
+      "identity-address1": "1 Pl41ntext Street",
+      "identity-city": "London",
+      "identity-postal-code": "N1 9GU",
+      "identity-country": "United Kingdom",
+    },
+    secret: {
+      fullName: "Pl41ntext Person",
+      email: "pl41ntext@person.test",
+      phone: "+44 20 7946 0000",
+      address1: "1 Pl41ntext Street",
+      address2: "",
+      city: "London",
+      region: "",
+      postalCode: "N1 9GU",
+      country: "United Kingdom",
+      notes: "",
+    },
+    sensitive: ["Pl41ntext Person", "pl41ntext@person.test", "1 Pl41ntext Street"],
+  },
 ];
 
 let key: CryptoKey;
@@ -190,6 +267,54 @@ describe("authenticator key validation", () => {
     await user.type(field("otp-secret"), "not a key!");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Enter a base32 key or an otpauth:// link")).toBeTruthy();
+    expect(createVaultItemAction).not.toHaveBeenCalled();
+  });
+});
+
+describe("SSH key dialog", () => {
+  function renderSsh() {
+    render(
+      <VaultUserProvider userId={USER_ID}>
+        <SshKeyDialog open onOpenChange={vi.fn()} mode="create" />
+      </VaultUserProvider>
+    );
+    return userEvent.setup();
+  }
+
+  it("shows the fingerprint as the public key is pasted", async () => {
+    const user = renderSsh();
+    await user.click(field("ssh-public-key"));
+    await user.paste(SSH_PUBLIC_KEY);
+    expect(
+      await screen.findByText(/SHA256:BZs87rCBW24P5wETnuzfGAve7N\+V4TxbUAU9Ler\+f4U/)
+    ).toBeTruthy();
+  });
+
+  it("refuses a public key it can't read, and an empty key", async () => {
+    const user = renderSsh();
+    await user.type(field("ssh-name"), "Broken");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Add a private key or a public key")).toBeTruthy();
+
+    await user.type(field("ssh-public-key"), "ssh-ed25519 not-a-key");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/Not an SSH public key/)).toBeTruthy();
+    expect(createVaultItemAction).not.toHaveBeenCalled();
+  });
+});
+
+describe("payment card dialog", () => {
+  it("rejects an expiry that isn't a month", async () => {
+    render(
+      <VaultUserProvider userId={USER_ID}>
+        <PaymentCardDialog open onOpenChange={vi.fn()} mode="create" />
+      </VaultUserProvider>
+    );
+    const user = userEvent.setup();
+    await user.type(field("card-name"), "Card");
+    await user.type(field("card-expiry"), "13/29");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Use MM/YY")).toBeTruthy();
     expect(createVaultItemAction).not.toHaveBeenCalled();
   });
 });

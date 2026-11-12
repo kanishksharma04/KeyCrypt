@@ -55,6 +55,44 @@ export interface OtpSecretSecret {
   notes: string;
 }
 
+/** An SSH key. The fingerprint is computed in the browser from the public key. */
+export interface SshKeySecret {
+  /** PEM text, e.g. "-----BEGIN OPENSSH PRIVATE KEY-----…". */
+  privateKey: string;
+  /** "<type> <base64> [comment]", as in a .pub file. */
+  publicKey: string;
+  /** "SHA256:…" (as `ssh-keygen -lf` prints it), or "" without a public key. */
+  fingerprint: string;
+  passphrase: string;
+  notes: string;
+}
+
+/** A payment card. The brand is derived from the number (payment-card.ts). */
+export interface PaymentCardSecret {
+  cardholder: string;
+  /** Digits, possibly with spaces. Shown masked until revealed. */
+  number: string;
+  /** "MM/YY", or "". */
+  expiry: string;
+  cvv: string;
+  brand: string;
+  notes: string;
+}
+
+/** Personal details for filling forms. */
+export interface IdentitySecret {
+  fullName: string;
+  email: string;
+  phone: string;
+  address1: string;
+  address2: string;
+  city: string;
+  region: string;
+  postalCode: string;
+  country: string;
+  notes: string;
+}
+
 // ─── Decrypted item discriminated union ───────────────────────────────────────
 
 interface BaseDecryptedItem {
@@ -92,12 +130,30 @@ export interface DecryptedOtpSecretItem extends BaseDecryptedItem {
   secret: OtpSecretSecret;
 }
 
+export interface DecryptedSshKeyItem extends BaseDecryptedItem {
+  type: "SSH_KEY";
+  secret: SshKeySecret;
+}
+
+export interface DecryptedPaymentCardItem extends BaseDecryptedItem {
+  type: "PAYMENT_CARD";
+  secret: PaymentCardSecret;
+}
+
+export interface DecryptedIdentityItem extends BaseDecryptedItem {
+  type: "IDENTITY";
+  secret: IdentitySecret;
+}
+
 export type DecryptedVaultItem =
   | DecryptedLoginItem
   | DecryptedSecureNoteItem
   | DecryptedApiKeyItem
   | DecryptedWifiPasswordItem
-  | DecryptedOtpSecretItem;
+  | DecryptedOtpSecretItem
+  | DecryptedSshKeyItem
+  | DecryptedPaymentCardItem
+  | DecryptedIdentityItem;
 
 // ─── Serializable row (Server Component → Client Component) ───────────────────
 

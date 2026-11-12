@@ -17,7 +17,10 @@ import { cn } from "@/lib/utils";
 
 /**
  * Items matching the favourites filter and the search query. Search covers the
- * item name, a login's username and URL, and a WiFi network's SSID.
+ * item name, a login's username and URL, a WiFi network's SSID, an
+ * authenticator's issuer and account, an SSH key's fingerprint and comment, a
+ * card's cardholder, brand and last four digits, and an identity's name, email,
+ * phone and city.
  */
 export function filterVaultItems(
   items: DecryptedVaultItem[],
@@ -43,6 +46,22 @@ export function filterVaultItems(
         item.secret.issuer.toLowerCase().includes(q) ||
         item.secret.account.toLowerCase().includes(q)
       );
+    if (item.type === "SSH_KEY") {
+      const comment = item.secret.publicKey.trim().split(/\s+/).slice(2).join(" ");
+      return [item.secret.fingerprint, comment].some((v) => v.toLowerCase().includes(q));
+    }
+    if (item.type === "PAYMENT_CARD") {
+      // The last four digits only; the full number isn't searchable.
+      const last4 = item.secret.number.replace(/\D/g, "").slice(-4);
+      return (
+        [item.secret.cardholder, item.secret.brand].some((v) => v.toLowerCase().includes(q)) ||
+        (/^\d{1,4}$/.test(q) && last4.endsWith(q))
+      );
+    }
+    if (item.type === "IDENTITY") {
+      const s = item.secret;
+      return [s.fullName, s.email, s.phone, s.city].some((v) => v.toLowerCase().includes(q));
+    }
     return false;
   });
 }

@@ -12,6 +12,9 @@ import type {
   ApiKeySecret,
   WifiPasswordSecret,
   OtpSecretSecret,
+  SshKeySecret,
+  PaymentCardSecret,
+  IdentitySecret,
   VaultItemRow,
 } from "@/types/vault";
 
@@ -37,12 +40,29 @@ const EMPTY_SECRETS = {
     period: 30,
     notes: "",
   },
+  SSH_KEY: { privateKey: "", publicKey: "", fingerprint: "", passphrase: "", notes: "" },
+  PAYMENT_CARD: { cardholder: "", number: "", expiry: "", cvv: "", brand: "", notes: "" },
+  IDENTITY: {
+    fullName: "",
+    email: "",
+    phone: "",
+    address1: "",
+    address2: "",
+    city: "",
+    region: "",
+    postalCode: "",
+    country: "",
+    notes: "",
+  },
 } as const satisfies {
   LOGIN: LoginSecret;
   SECURE_NOTE: SecureNoteSecret;
   API_KEY: ApiKeySecret;
   WIFI_PASSWORD: WifiPasswordSecret;
   OTP_SECRET: OtpSecretSecret;
+  SSH_KEY: SshKeySecret;
+  PAYMENT_CARD: PaymentCardSecret;
+  IDENTITY: IdentitySecret;
 };
 
 /** The item for a row with this (already decrypted) secret, missing fields filled in. */
@@ -96,6 +116,24 @@ export function toDecryptedItem(
         ...base,
         type: row.type,
         secret: { ...EMPTY_SECRETS.OTP_SECRET, ...(fields as Partial<OtpSecretSecret>) },
+      };
+    case "SSH_KEY":
+      return {
+        ...base,
+        type: row.type,
+        secret: { ...EMPTY_SECRETS.SSH_KEY, ...(fields as Partial<SshKeySecret>) },
+      };
+    case "PAYMENT_CARD":
+      return {
+        ...base,
+        type: row.type,
+        secret: { ...EMPTY_SECRETS.PAYMENT_CARD, ...(fields as Partial<PaymentCardSecret>) },
+      };
+    case "IDENTITY":
+      return {
+        ...base,
+        type: row.type,
+        secret: { ...EMPTY_SECRETS.IDENTITY, ...(fields as Partial<IdentitySecret>) },
       };
   }
 }

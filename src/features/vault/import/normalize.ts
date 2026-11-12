@@ -2,13 +2,18 @@ import type { ZodTypeAny } from "zod";
 import { parseTotpInput, totpParamsToUri, type TotpParams } from "@/lib/crypto";
 import {
   apiKeySchema,
+  identitySchema,
   loginItemSchema,
   otpSecretSchema,
+  paymentCardSchema,
   secureNoteSchema,
+  sshKeySchema,
   wifiPasswordSchema,
   WIFI_SECURITY_TYPES,
   type WifiSecurityType,
 } from "@/schemas/vault";
+import { IDENTITY_FIELD_LABELS } from "@/lib/vault-export";
+import { cardBrand, normalizeExpiry } from "../payment-card";
 import type { ImportedItem, ImportResult } from "./types";
 
 // Shared helpers for the import parsers (pure).
@@ -21,6 +26,9 @@ const SCHEMAS: Record<ImportedItem["type"], ZodTypeAny> = {
   API_KEY: apiKeySchema,
   WIFI_PASSWORD: wifiPasswordSchema,
   OTP_SECRET: otpSecretSchema,
+  SSH_KEY: sshKeySchema,
+  PAYMENT_CARD: paymentCardSchema,
+  IDENTITY: identitySchema,
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -35,6 +43,22 @@ const FIELD_LABELS: Record<string, string> = {
   securityType: "Security",
   secret: "Authenticator key",
   totp: "Authenticator key",
+  privateKey: "Private key",
+  publicKey: "Public key",
+  passphrase: "Passphrase",
+  cardholder: "Cardholder",
+  number: "Card number",
+  expiry: "Expiry",
+  cvv: "CVV",
+  fullName: "Full name",
+  email: "Email",
+  phone: "Phone",
+  address1: "Address",
+  address2: "Address",
+  city: "City",
+  region: "Region",
+  postalCode: "Postal code",
+  country: "Country",
 };
 
 /** A scalar from untrusted input as a string; anything else becomes "". */
@@ -191,6 +215,52 @@ export function noteOrTypedItem(
       },
     };
   }
+  const only = (allowed: string[]) => [...labels].every((l) => allowed.includes(l));
+
+  const number = get("Card number");
+  if (number !== undefined && only(["Cardholder", "Card number", "Expiry", "CVV", "Brand"])) {
+    return {
+      type: "PAYMENT_CARD",
+      name,
+      favorite,
+      secret: paymentCard({
+        cardholder: get("Cardholder") ?? "",
+        number,
+        expiry: get("Expiry") ?? "",
+        cvv: get("CVV") ?? "",
+        brand: get("Brand") ?? "",
+        notes,
+      }),
+    };
+  }
+
+  const identityLabels: string[] = IDENTITY_FIELD_LABELS.map(([, label]) => label);
+  if (labels.size > 0 && only(identityLabels) && (labels.has("Full name") || labels.has("Email"))) {
+    const secret = Object.fromEntries(
+      IDENTITY_FIELD_LABELS.map(([key, label]) => [key, get(label) ?? ""])
+    ) as Record<(typeof IDENTITY_FIELD_LABELS)[number][0], string>;
+    return { type: "IDENTITY", name, favorite, secret: { ...secret, notes } };
+  }
+
+  // KeyCrypt's CSV puts an SSH private key first in the notes.
+  const pem = /^-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/.exec(
+    notes.trim()
+  );
+  if (pem && only(["Public key", "Fingerprint", "Passphrase"])) {
+    return {
+      type: "SSH_KEY",
+      name,
+      favorite,
+      secret: {
+        privateKey: pem[0],
+        publicKey: get("Public key") ?? "",
+        fingerprint: "", // recomputed in the browser before saving
+        passphrase: get("Passphrase") ?? "",
+        notes: notes.trim().slice(pem[0].length).trim(),
+      },
+    };
+  }
+
   return {
     type: "SECURE_NOTE",
     name,
@@ -198,6 +268,26 @@ export function noteOrTypedItem(
     secret: { content: joinNotes(notes, fieldLines(fields)) },
   };
 }
+
+/** A card from another app: expiry as MM/YY, the brand from the number when it has one. */
+export function paymentCard(card: {
+  cardholder: string;
+  number: string;
+  expiry: string;
+  cvv: string;
+  brand: string;
+  notes: string;
+}): ImportedPaymentCard {
+  return {
+    ...card,
+    number: card.number.trim(),
+    expiry: normalizeExpiry(card.expiry),
+    cvv: card.cvv.trim(),
+    brand: cardBrand(card.number) || card.brand.trim(),
+  };
+}
+
+type ImportedPaymentCard = Extract<ImportedItem, { type: "PAYMENT_CARD" }>["secret"];
 
 /** Parse a TOTP value from another app (otpauth:// link or base32 key); null if invalid. */
 export function importedTotp(

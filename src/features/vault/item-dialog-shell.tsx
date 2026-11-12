@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-// Shared frame for the four item dialogs (login, secure note, API key, WiFi).
+// Shared frame for the item dialogs.
 
 interface ItemDialogProps {
   open: boolean;

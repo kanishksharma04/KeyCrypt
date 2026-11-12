@@ -19,6 +19,9 @@ const ITEM_TYPES: readonly VaultItemType[] = [
   "API_KEY",
   "WIFI_PASSWORD",
   "OTP_SECRET",
+  "SSH_KEY",
+  "PAYMENT_CARD",
+  "IDENTITY",
 ];
 
 /** What unlocking needs (VaultMetaForUnlock without the recovery copy). */

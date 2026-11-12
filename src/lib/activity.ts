@@ -41,6 +41,9 @@ const ITEM_TYPES: Record<string, string> = {
   API_KEY: "API key",
   WIFI_PASSWORD: "Wi-Fi password",
   OTP_SECRET: "authenticator",
+  SSH_KEY: "SSH key",
+  PAYMENT_CARD: "payment card",
+  IDENTITY: "identity",
 };
 
 const EXPORT_FORMATS: Record<string, string> = {

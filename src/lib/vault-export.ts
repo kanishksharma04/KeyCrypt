@@ -137,8 +137,62 @@ function toRow(item: DecryptedVaultItem, folders: FolderNames): CsvRow {
         login_username: item.secret.account,
         login_totp: totpParamsToUri(item.secret),
       };
+    // Bitwarden's CSV has no card, identity or SSH key columns either: notes
+    // with custom fields (single-line values). The multi-line private key goes
+    // first in the notes, where line breaks survive.
+    case "SSH_KEY":
+      return {
+        ...base,
+        notes: [item.secret.privateKey.trim(), item.secret.notes].filter(Boolean).join("\n\n"),
+        fields: customFields(sshKeyFields(item.secret)),
+      };
+    case "PAYMENT_CARD":
+      return {
+        ...base,
+        notes: item.secret.notes,
+        fields: customFields([
+          ["Cardholder", item.secret.cardholder],
+          ["Card number", item.secret.number],
+          ["Expiry", item.secret.expiry],
+          ["CVV", item.secret.cvv],
+          ["Brand", item.secret.brand],
+        ]),
+      };
+    case "IDENTITY":
+      return {
+        ...base,
+        notes: item.secret.notes,
+        fields: customFields(
+          IDENTITY_FIELD_LABELS.map(([key, label]) => [label, item.secret[key]] as [string, string])
+        ),
+      };
   }
 }
+
+function sshKeyFields(secret: {
+  publicKey: string;
+  fingerprint: string;
+  passphrase: string;
+}): Array<[string, string]> {
+  return [
+    ["Public key", secret.publicKey.trim()],
+    ["Fingerprint", secret.fingerprint],
+    ["Passphrase", secret.passphrase],
+  ];
+}
+
+/** Identity fields and their CSV labels (also read back by the importer). */
+export const IDENTITY_FIELD_LABELS = [
+  ["fullName", "Full name"],
+  ["email", "Email"],
+  ["phone", "Phone"],
+  ["address1", "Address 1"],
+  ["address2", "Address 2"],
+  ["city", "City"],
+  ["region", "Region"],
+  ["postalCode", "Postal code"],
+  ["country", "Country"],
+] as const;
 
 /** Plain-text CSV of every item, in Bitwarden's import column order. */
 export function toBitwardenCsv(

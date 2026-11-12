@@ -44,6 +44,9 @@ export async function getVaultStatsAction(): Promise<VaultStats | null> {
     API_KEY: 0,
     WIFI_PASSWORD: 0,
     OTP_SECRET: 0,
+    SSH_KEY: 0,
+    PAYMENT_CARD: 0,
+    IDENTITY: 0,
   };
   let total = 0;
   for (const g of groups) {

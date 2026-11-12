@@ -110,3 +110,10 @@ export {
   SHARING_PUBLIC_KEY_LENGTH,
 } from "./sharing";
 export type { SharingKeyPairRecord, SealedShare, ShareContext } from "./sharing";
+
+export {
+  sshKeyFingerprint,
+  sshPublicKeyFromPrivateKey,
+  parseSshPublicKey,
+  SshKeyFormatError,
+} from "./ssh";

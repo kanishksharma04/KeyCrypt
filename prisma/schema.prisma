@@ -238,7 +238,13 @@ enum VaultItemType {
   WIFI_PASSWORD
   // Authenticator (TOTP) secret; the otpauth parameters live inside the ciphertext.
   OTP_SECRET
-  // Possible future types: SSH_KEY CRYPTO_WALLET BANK_DETAILS LICENSE
+  // SSH key pair (private key, public key, fingerprint, passphrase), all encrypted.
+  SSH_KEY
+  // Payment card (number, expiry, CVV, cardholder), all encrypted.
+  PAYMENT_CARD
+  // Identity (name, email, phone, address), all encrypted.
+  IDENTITY
+  // Possible future types: CRYPTO_WALLET BANK_DETAILS LICENSE
 }
 
 // A folder for grouping vault items. Its name is encrypted in the browser

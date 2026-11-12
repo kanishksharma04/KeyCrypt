@@ -15,15 +15,15 @@ KeyCrypt encrypts the contents of every vault item in your browser before it rea
 
 The full [threat model](docs/threat-model.md) covers assets, attackers, trust boundaries, crypto v2 and what is (and isn't) defended. Why there are two passwords (account and master), and the alternatives considered, is in [ADR 0001](docs/adr/0001-account-and-master-password.md). To report a vulnerability, see [SECURITY.md](SECURITY.md) (GitHub private vulnerability reporting; also in [`/.well-known/security.txt`](public/.well-known/security.txt)).
 
-| What the server stores                                                                                                                                                                | What the server never sees                                        |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Ciphertext of each item's name and contents (AES-256-GCM)                                                                                                                             | Master password                                                   |
-| Random IV per item                                                                                                                                                                    | Vault key                                                         |
-| Salt, wrapped vault key (master password + recovery key + optional passkeys), verifier                                                                                                | Item names and contents (usernames, passwords, URLs, notes, keys) |
-| Argon2id hash of the account password; two-factor secret (encrypted with a server key) and backup-code hashes; passkey public keys                                                    | Recovery key                                                      |
-| **Plain-text metadata:** item types, favourite flags, created/updated times, when an item was moved to Trash (`deletedAt`), which folder each item is in (folder names are encrypted) |                                                                   |
-| **Audit log:** account events with timestamps, IP address and browser, item type on create, export format; kept 180 days                                                              |                                                                   |
-| **Sharing (optional):** your sharing public key and private key (encrypted with the vault key); who shared which item with whom and when, as ciphertext under a per-share key         | Shared items' names and contents                                  |
+| What the server stores                                                                                                                                                                                                                            | What the server never sees                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Ciphertext of each item's name and contents (AES-256-GCM)                                                                                                                                                                                         | Master password                                                   |
+| Random IV per item                                                                                                                                                                                                                                | Vault key                                                         |
+| Salt, wrapped vault key (master password + recovery key + optional passkeys), verifier                                                                                                                                                            | Item names and contents (usernames, passwords, URLs, notes, keys) |
+| Argon2id hash of the account password; two-factor secret (encrypted with a server key) and backup-code hashes; passkey public keys                                                                                                                | Recovery key                                                      |
+| **Plain-text metadata:** item types (including whether an item is an SSH key, card or identity), favourite flags, created/updated times, when an item was moved to Trash (`deletedAt`), which folder each item is in (folder names are encrypted) |                                                                   |
+| **Audit log:** account events with timestamps, IP address and browser, item type on create, export format; kept 180 days                                                                                                                          |                                                                   |
+| **Sharing (optional):** your sharing public key and private key (encrypted with the vault key); who shared which item with whom and when, as ciphertext under a per-share key                                                                     | Shared items' names and contents                                  |
 
 The server also handles your email and name, your account password while you sign in, sign up,
 reset it or confirm it (it stores only the Argon2id hash), the session cookie, and client IPs and
@@ -64,6 +64,10 @@ The vault key exists only in this page's memory. It is never written to disk or 
 - **API keys** — key, description, notes with monospace display
 - **Wi-Fi passwords** — SSID, password, security type (WPA2 / WPA3 / WEP / Open)
 - **Authenticators (TOTP)** — a setup key or `otpauth://` link; the vault shows the live code with a countdown (SHA-1/256/512, 6–8 digits). Logins can hold a TOTP key too, and imports from Bitwarden, 1Password and LastPass carry it over. Codes are computed in the browser
+- **SSH keys** — private key, public key, passphrase and notes. The SHA-256 fingerprint (as `ssh-keygen -lf` prints it) is computed in the browser, and the public key is read from an OpenSSH private key if you leave it empty (`src/lib/crypto/ssh.ts`)
+- **Payment cards** — cardholder, number, expiry (MM/YY), CVV and notes. The brand comes from the number, and the list shows only the brand, the last four digits and the expiry. The number and CVV stay masked in the details panel until revealed. Search matches the last four digits, never the full number or the CVV
+- **Identities** — full name, email, phone and address, for filling forms by hand
+- SSH keys, cards and identities are excluded from vault health, are exported (encrypted JSON, or CSV notes with custom fields that re-import as the same type) and are imported from Bitwarden JSON (cards, identities and SSH keys; an imported fingerprint is always recomputed)
 
 ### Security & crypto
 
@@ -449,6 +453,14 @@ Preview still shares the production database. Connection strings are never print
 logic is `planMigrations()` in `scripts/lib/migration-plan.mjs`.
 
 ---
+
+## Roadmap
+
+Not built yet, and out of scope for now:
+
+- **Emergency access**: letting a trusted contact request access to your vault after a waiting period you set. It needs a separate key exchange (like sharing), plus a request/approve/timeout flow on the server.
+- **File attachments**: encrypted files attached to items. It needs blob storage, streaming encryption in the browser and per-user quotas.
+- **Vault integrity against a malicious server**: per-item versions and a signed item list (see the threat model's "Future work").
 
 ## Changelog
 

@@ -13,6 +13,7 @@ import { decryptVaultItem } from "./use-decrypted-items";
 import { unlockVault } from "./vault-crypto";
 import { TYPE_META } from "./vault-item-types";
 import { ViewItemDialog } from "./view-item-dialog";
+import { maskCardNumber } from "./payment-card";
 
 // /offline: the read-only offline vault. Unlocks with the master password
 // against the encrypted copy kept on this device (offline-cache.ts) and shows
@@ -34,6 +35,12 @@ function detail(item: DecryptedVaultItem): string {
       return item.secret.issuer || item.secret.account;
     case "API_KEY":
       return item.secret.description;
+    case "SSH_KEY":
+      return item.secret.fingerprint;
+    case "PAYMENT_CARD":
+      return [item.secret.brand, maskCardNumber(item.secret.number)].filter(Boolean).join(" · ");
+    case "IDENTITY":
+      return item.secret.email || item.secret.fullName;
     default:
       return "";
   }

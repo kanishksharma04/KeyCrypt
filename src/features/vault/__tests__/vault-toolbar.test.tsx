@@ -94,6 +94,80 @@ function Harness({ items, loading = false }: { items: DecryptedVaultItem[]; load
 
 const results = () => screen.getAllByRole("listitem").map((li) => li.textContent);
 
+describe("filterVaultItems: SSH keys, cards and identities", () => {
+  const MORE: DecryptedVaultItem[] = [
+    {
+      ...BASE,
+      id: "c5",
+      type: "SSH_KEY",
+      name: "Laptop",
+      favorite: false,
+      secret: {
+        privateKey: "private-material",
+        publicKey: "ssh-ed25519 AAAA jane@laptop",
+        fingerprint: "SHA256:abcDEF",
+        passphrase: "",
+        notes: "",
+      },
+    },
+    {
+      ...BASE,
+      id: "c6",
+      type: "PAYMENT_CARD",
+      name: "Travel card",
+      favorite: false,
+      secret: {
+        cardholder: "Jane Doe",
+        number: "4242 4242 4242 1881",
+        expiry: "04/29",
+        cvv: "987",
+        brand: "Visa",
+        notes: "",
+      },
+    },
+    {
+      ...BASE,
+      id: "c7",
+      type: "IDENTITY",
+      name: "Me",
+      favorite: false,
+      secret: {
+        fullName: "Jane Doe",
+        email: "jane@example.test",
+        phone: "555-0100",
+        address1: "1 Secret Lane",
+        address2: "",
+        city: "Leeds",
+        region: "",
+        postalCode: "",
+        country: "",
+        notes: "",
+      },
+    },
+  ];
+  const names = (q: string) => filterVaultItems(MORE, q, false).map((i) => i.name);
+
+  it("matches an SSH key's fingerprint and comment, not its private key", () => {
+    expect(names("abcdef")).toEqual(["Laptop"]);
+    expect(names("jane@laptop")).toEqual(["Laptop"]);
+    expect(names("private-material")).toEqual([]);
+  });
+
+  it("matches a card's cardholder, brand and last four digits only", () => {
+    expect(names("visa")).toEqual(["Travel card"]);
+    expect(names("1881")).toEqual(["Travel card"]);
+    expect(names("4242")).toEqual([]); // not the leading digits
+    expect(names("987")).toEqual([]); // never the CVV
+  });
+
+  it("matches an identity's name, email, phone and city, not its street", () => {
+    expect(names("jane doe")).toEqual(["Travel card", "Me"]);
+    expect(names("example.test")).toEqual(["Me"]);
+    expect(names("leeds")).toEqual(["Me"]);
+    expect(names("secret lane")).toEqual([]);
+  });
+});
+
 describe("VaultToolbar", () => {
   it("shows the total item count, singular and plural", () => {
     const { unmount } = render(<Harness items={ITEMS} />);

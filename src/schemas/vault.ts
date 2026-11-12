@@ -115,3 +115,44 @@ export const otpSecretSchema = z.object({
   notes: z.string().max(10_000, "Max 10,000 characters"),
 });
 export type OtpSecretInput = z.infer<typeof otpSecretSchema>;
+
+const notesField = z.string().max(10_000, "Max 10,000 characters");
+const itemName = z.string().min(1, "Name is required").max(100, "Max 100 characters");
+
+export const sshKeySchema = z.object({
+  name: itemName,
+  privateKey: z.string().max(20_000, "Max 20,000 characters"),
+  publicKey: z.string().max(10_000, "Max 10,000 characters"),
+  passphrase: z.string().max(1024, "Max 1,024 characters"),
+  notes: notesField,
+});
+export type SshKeyInput = z.infer<typeof sshKeySchema>;
+
+export const paymentCardSchema = z.object({
+  name: itemName,
+  cardholder: z.string().max(100, "Max 100 characters"),
+  number: z
+    .string()
+    .max(30, "Max 30 characters")
+    .regex(/^[\d\s-]*$/, "Digits only"),
+  /** "MM/YY" (other spellings are normalised before validation), or empty. */
+  expiry: z.union([z.literal(""), z.string().regex(/^(0[1-9]|1[0-2])\/\d{2}$/, "Use MM/YY")]),
+  cvv: z.string().max(4, "Max 4 digits").regex(/^\d*$/, "Digits only"),
+  notes: notesField,
+});
+export type PaymentCardInput = z.infer<typeof paymentCardSchema>;
+
+export const identitySchema = z.object({
+  name: itemName,
+  fullName: z.string().max(200, "Max 200 characters"),
+  email: z.string().max(254, "Max 254 characters"),
+  phone: z.string().max(50, "Max 50 characters"),
+  address1: z.string().max(200, "Max 200 characters"),
+  address2: z.string().max(200, "Max 200 characters"),
+  city: z.string().max(100, "Max 100 characters"),
+  region: z.string().max(100, "Max 100 characters"),
+  postalCode: z.string().max(20, "Max 20 characters"),
+  country: z.string().max(100, "Max 100 characters"),
+  notes: notesField,
+});
+export type IdentityInput = z.infer<typeof identitySchema>;

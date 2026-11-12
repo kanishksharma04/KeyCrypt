@@ -1,4 +1,4 @@
-import { Braces, File, Wifi } from "lucide-react";
+import { Braces, CreditCard, File, IdCard, SquareTerminal, Wifi } from "lucide-react";
 import { AuthenticatorIcon, PadlockIcon } from "@/components/shared/design-icons";
 
 // Icon, labels and colours per item type: vault list, view dialog, command
@@ -47,5 +47,29 @@ export const TYPE_META = {
     iconBg: "bg-muted",
     iconColor: "text-type-otp",
     barColor: "bg-type-otp",
+  },
+  SSH_KEY: {
+    Icon: SquareTerminal,
+    label: "SSH key",
+    plural: "SSH keys",
+    iconBg: "bg-muted",
+    iconColor: "text-type-ssh",
+    barColor: "bg-type-ssh",
+  },
+  PAYMENT_CARD: {
+    Icon: CreditCard,
+    label: "Payment card",
+    plural: "Payment cards",
+    iconBg: "bg-muted",
+    iconColor: "text-type-card",
+    barColor: "bg-type-card",
+  },
+  IDENTITY: {
+    Icon: IdCard,
+    label: "Identity",
+    plural: "Identities",
+    iconBg: "bg-muted",
+    iconColor: "text-type-identity",
+    barColor: "bg-type-identity",
   },
 } as const;

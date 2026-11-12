@@ -25,6 +25,8 @@ import type { DecryptedVaultItem } from "@/types/vault";
 import { TYPE_META, copyToClipboard } from "./vault-item-meta";
 import { relativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
+import { cardDigits, maskCardNumber } from "./payment-card";
+import { formatAddress } from "./identity";
 import { currentTotpCode } from "@/lib/crypto";
 
 // ─── VaultItemRow ─────────────────────────────────────────────────────────────
@@ -58,6 +60,20 @@ export function VaultItemRow({
     if (item.type === "OTP_SECRET") {
       return [item.secret.issuer, item.secret.account].filter(Boolean).join(" · ") || null;
     }
+    if (item.type === "SSH_KEY") {
+      return item.secret.fingerprint || item.secret.publicKey.split(/\s+/)[0] || null;
+    }
+    if (item.type === "PAYMENT_CARD") {
+      // Never the full number: brand, last four digits and expiry only.
+      const { brand, number, expiry } = item.secret;
+      return (
+        [brand, maskCardNumber(number), expiry && `exp ${expiry}`].filter(Boolean).join(" · ") ||
+        null
+      );
+    }
+    if (item.type === "IDENTITY") {
+      return item.secret.email || item.secret.fullName || null;
+    }
     const { ssid, securityType } = item.secret;
     return ssid ? `${ssid} · ${securityType}` : securityType;
   })();
@@ -79,6 +95,21 @@ export function VaultItemRow({
       };
       return { text: code, label: "Code" };
     }
+    if (item.type === "SSH_KEY") {
+      const { publicKey, privateKey } = item.secret;
+      return publicKey
+        ? { text: () => publicKey, label: "Public key" }
+        : { text: () => privateKey, label: "Private key" };
+    }
+    if (item.type === "PAYMENT_CARD") {
+      return { text: () => cardDigits(item.secret.number), label: "Card number" };
+    }
+    if (item.type === "IDENTITY") {
+      const { email, fullName } = item.secret;
+      return email
+        ? { text: () => email, label: "Email" }
+        : { text: () => fullName, label: "Name" };
+    }
     return { text: () => item.secret.password, label: "Password" };
   })();
 
@@ -92,6 +123,30 @@ export function VaultItemRow({
     }
     if (item.type === "API_KEY" && item.secret.description) {
       return [{ label: "Copy description", text: item.secret.description }];
+    }
+    if (item.type === "SSH_KEY") {
+      const { publicKey, privateKey, fingerprint } = item.secret;
+      return [
+        ...(publicKey && privateKey ? [{ label: "Copy private key", text: privateKey }] : []),
+        ...(fingerprint ? [{ label: "Copy fingerprint", text: fingerprint }] : []),
+      ];
+    }
+    if (item.type === "PAYMENT_CARD") {
+      const { cvv, expiry, cardholder } = item.secret;
+      return [
+        ...(cvv ? [{ label: "Copy CVV", text: cvv }] : []),
+        ...(expiry ? [{ label: "Copy expiry", text: expiry }] : []),
+        ...(cardholder ? [{ label: "Copy cardholder", text: cardholder }] : []),
+      ];
+    }
+    if (item.type === "IDENTITY") {
+      const s = item.secret;
+      const address = formatAddress(s);
+      return [
+        ...(s.email && s.fullName ? [{ label: "Copy name", text: s.fullName }] : []),
+        ...(s.phone ? [{ label: "Copy phone", text: s.phone }] : []),
+        ...(address ? [{ label: "Copy address", text: address }] : []),
+      ];
     }
     return [];
   })();

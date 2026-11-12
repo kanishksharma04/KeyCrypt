@@ -62,7 +62,7 @@ export const SERVER_SEES = [
 
 export const SERVER_NEVER_SEES = [
   "Item names, usernames, passwords and notes",
-  "Folder names, API keys, TOTP secrets",
+  "Folder names, API keys, TOTP secrets, SSH keys, card numbers",
   "Your master password — it never leaves the browser",
 ];
 
@@ -91,6 +91,21 @@ export const CONTENTS = [
     title: "Authenticator codes",
     short: "live TOTP, 6–8 digits",
     body: "TOTP secrets next to the login they belong to, with a countdown ring.",
+  },
+  {
+    title: "SSH keys",
+    short: "fingerprint · passphrase",
+    body: "Private and public keys with their SHA-256 fingerprint, worked out in your browser from the key itself.",
+  },
+  {
+    title: "Payment cards",
+    short: "masked · brand from the number",
+    body: "Card numbers stay masked until you reveal them; the list shows only the brand and the last four digits.",
+  },
+  {
+    title: "Identities",
+    short: "name · email · address",
+    body: "The details you type into forms again and again, kept with everything else.",
   },
   {
     title: "Folders & ⌘K",

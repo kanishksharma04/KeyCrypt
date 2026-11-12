@@ -15,6 +15,8 @@ import type { DecryptedVaultItem, PasswordHistoryEntry } from "@/types/vault";
 import { TYPE_META, copyToClipboard } from "./vault-item-meta";
 import { cn } from "@/lib/utils";
 import { loginTotpParams, TotpCode } from "./totp-code";
+import { cardDigits, formatCardNumber, isExpired, maskCardNumber } from "./payment-card";
+import { formatAddress } from "./identity";
 
 // ─── ViewItemDialog ───────────────────────────────────────────────────────────
 // The design's detail panel: a 420px sheet sliding in from the right, with each
@@ -28,14 +30,34 @@ function FieldLabel({ children }: { children: React.ReactNode }) {
   return <p className="text-faint mb-1.5 text-xs font-semibold">{children}</p>;
 }
 
-function RevealField({ label, value }: { label: string; value: string }) {
+function RevealField({
+  label,
+  value,
+  masked,
+  display,
+  multiline = false,
+}: {
+  label: string;
+  value: string;
+  /** Shown while hidden instead of dots (e.g. "•••• 4242" for a card number). */
+  masked?: string;
+  /** Shown when revealed instead of the raw value (the copy button still copies `value`). */
+  display?: string;
+  /** Keep line breaks when revealed (an SSH private key). */
+  multiline?: boolean;
+}) {
   const [revealed, setRevealed] = useState(false);
   return (
     <div>
       <FieldLabel>{label}</FieldLabel>
-      <div className={FIELD_BOX}>
-        <p className="flex-1 font-mono text-sm tracking-[0.02em] break-all">
-          {value ? (revealed ? value : "•".repeat(12)) : "—"}
+      <div className={cn(FIELD_BOX, multiline && revealed && "items-start")}>
+        <p
+          className={cn(
+            "flex-1 font-mono text-sm tracking-[0.02em] break-all",
+            multiline && revealed && "max-h-60 overflow-y-auto text-xs whitespace-pre-wrap"
+          )}
+        >
+          {value ? (revealed ? (display ?? value) : (masked ?? "•".repeat(12))) : "—"}
         </p>
         {value && (
           <>
@@ -212,6 +234,55 @@ function ItemFields({ item }: { item: DecryptedVaultItem }) {
         {item.secret.ssid && <TextField label="Network (SSID)" value={item.secret.ssid} />}
         <RevealField label="Password" value={item.secret.password} />
         <TextField label="Security" value={item.secret.securityType} />
+      </>
+    );
+  }
+
+  if (item.type === "SSH_KEY") {
+    const s = item.secret;
+    return (
+      <>
+        {s.publicKey && <LongTextField label="Public key" value={s.publicKey} />}
+        {s.fingerprint && <TextField label="Fingerprint" value={s.fingerprint} mono />}
+        <RevealField label="Private key" value={s.privateKey} multiline />
+        {s.passphrase && <RevealField label="Passphrase" value={s.passphrase} />}
+      </>
+    );
+  }
+
+  if (item.type === "PAYMENT_CARD") {
+    const s = item.secret;
+    const expired = isExpired(s.expiry);
+    return (
+      <>
+        {s.cardholder && <TextField label="Cardholder" value={s.cardholder} />}
+        <RevealField
+          label="Card number"
+          value={cardDigits(s.number)}
+          masked={maskCardNumber(s.number)}
+          display={formatCardNumber(s.number)}
+        />
+        <div className="grid grid-cols-2 gap-3">
+          <TextField label={expired ? "Expiry (expired)" : "Expiry"} value={s.expiry} mono />
+          <RevealField label="CVV" value={s.cvv} masked={s.cvv ? "•••" : undefined} />
+        </div>
+        {s.brand && <TextField label="Brand" value={s.brand} />}
+      </>
+    );
+  }
+
+  if (item.type === "IDENTITY") {
+    const s = item.secret;
+    const address = formatAddress(s);
+    return (
+      <>
+        {s.fullName && <TextField label="Full name" value={s.fullName} />}
+        {s.email && <TextField label="Email" value={s.email} />}
+        {s.phone && <TextField label="Phone" value={s.phone} />}
+        {address && <LongTextField label="Address" value={address} />}
+        {!s.fullName && !s.email && !s.phone && !address && (
+          <p className="text-muted-foreground text-sm">No details saved.</p>
+        )}
       </>
     );
   }

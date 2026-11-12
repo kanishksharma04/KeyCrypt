@@ -50,7 +50,14 @@ describe("detectImportFormat", () => {
 describe("Bitwarden JSON", () => {
   it("maps logins, notes, typed notes and other items", async () => {
     const { items, skipped } = await parseImportFile("bitwarden-json", fixture("bitwarden.json"));
-    expect(countByType({ items, skipped })).toEqual({ LOGIN: 2, SECURE_NOTE: 3, API_KEY: 1 });
+    expect(countByType({ items, skipped })).toEqual({
+      LOGIN: 2,
+      SECURE_NOTE: 1,
+      API_KEY: 1,
+      PAYMENT_CARD: 1,
+      IDENTITY: 1,
+      SSH_KEY: 1,
+    });
 
     expect(byName(items, "GitHub")).toEqual({
       type: "LOGIN",
@@ -76,17 +83,31 @@ describe("Bitwarden JSON", () => {
       type: "API_KEY",
       secret: { key: "sk_live_123", description: "Payments", notes: "live" },
     });
-    // Unknown types become notes with every field listed.
-    const card = byName(items, "Visa");
-    expect(card.type).toBe("SECURE_NOTE");
-    expect(card.secret).toEqual({
-      content:
-        "Bitwarden card\n\nCardholder name: Jane Doe\nBrand: Visa\nNumber: 4111111111111111\n" +
-        "Exp month: 4\nExp year: 2030\nCode: 123",
+    // Cards, identities and SSH keys become their own item types.
+    expect(byName(items, "Visa")).toMatchObject({
+      type: "PAYMENT_CARD",
+      secret: {
+        cardholder: "Jane Doe",
+        number: "4111111111111111",
+        expiry: "04/30", // from expMonth/expYear
+        cvv: "123",
+        brand: "Visa", // derived from the number
+        notes: "",
+      },
     });
-    expect((byName(items, "Me").secret as { content: string }).content).toContain(
-      "First name: Jane"
-    );
+    expect(byName(items, "Me")).toMatchObject({
+      type: "IDENTITY",
+      secret: { fullName: "Ms Jane Doe", email: "jane@example.test", phone: "" },
+    });
+    expect(byName(items, "Deploy key")).toMatchObject({
+      type: "SSH_KEY",
+      secret: {
+        publicKey: expect.stringMatching(/^ssh-ed25519 AAAA/),
+        // Never taken from the file: computed in the browser when the item is sealed.
+        fingerprint: "",
+        notes: "CI only",
+      },
+    });
     // No name: named after the URL's host.
     expect(byName(items, "news.example.test").type).toBe("LOGIN");
 

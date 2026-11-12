@@ -8,6 +8,7 @@ import {
   loginOrNote,
   noteOrTypedItem,
   parseFieldLines,
+  paymentCard,
   str,
   truthy,
 } from "./normalize";
@@ -15,11 +16,46 @@ import { ImportFormatError, type ImportResult } from "./types";
 
 // Bitwarden: unencrypted JSON ("File format: .json") and CSV exports.
 
-const BITWARDEN_TYPES: Record<number, string> = {
-  3: "Card",
-  4: "Identity",
-  5: "SSH key",
-};
+interface BitwardenCard {
+  cardholderName?: unknown;
+  brand?: unknown;
+  number?: unknown;
+  expMonth?: unknown;
+  expYear?: unknown;
+  code?: unknown;
+}
+
+interface BitwardenIdentity {
+  title?: unknown;
+  firstName?: unknown;
+  middleName?: unknown;
+  lastName?: unknown;
+  address1?: unknown;
+  address2?: unknown;
+  address3?: unknown;
+  city?: unknown;
+  state?: unknown;
+  postalCode?: unknown;
+  country?: unknown;
+  company?: unknown;
+  email?: unknown;
+  phone?: unknown;
+  ssn?: unknown;
+  username?: unknown;
+  passportNumber?: unknown;
+  licenseNumber?: unknown;
+}
+
+interface BitwardenSshKey {
+  privateKey?: unknown;
+  publicKey?: unknown;
+}
+
+const join = (sep: string, ...parts: unknown[]) =>
+  parts
+    .map((p) => str(p).trim())
+    .filter(Boolean)
+    .join(sep);
 
 /** Extra URLs (beyond the first), kept in the notes. */
 function loginExtras(urls: string[]): Array<[string, string]> {
@@ -111,8 +147,80 @@ export function parseBitwardenJson(text: string): ImportResult {
           noteOrTypedItem(itemName(str(item.name)), favorite, notes, fields),
           folder
         );
+      case 3: {
+        const card = (item.card ?? {}) as BitwardenCard;
+        const month = str(card.expMonth).trim();
+        const year = str(card.expYear).trim();
+        return out.add(
+          row,
+          {
+            type: "PAYMENT_CARD",
+            name: itemName(str(item.name), "", "Card"),
+            favorite,
+            secret: paymentCard({
+              cardholder: str(card.cardholderName),
+              number: str(card.number),
+              expiry: month && year ? `${month}/${year}` : "",
+              cvv: str(card.code),
+              brand: str(card.brand),
+              notes: joinNotes(notes, fieldLines(fields)),
+            }),
+          },
+          folder
+        );
+      }
+      case 4: {
+        const id = (item.identity ?? {}) as BitwardenIdentity;
+        // Details without an Identity field of their own are kept in the notes.
+        const extras: Array<[string, string]> = [
+          ["Company", str(id.company)],
+          ["Username", str(id.username)],
+          ["Social security number", str(id.ssn)],
+          ["Passport number", str(id.passportNumber)],
+          ["Licence number", str(id.licenseNumber)],
+        ];
+        return out.add(
+          row,
+          {
+            type: "IDENTITY",
+            name: itemName(str(item.name), "", "Identity"),
+            favorite,
+            secret: {
+              fullName: join(" ", id.title, id.firstName, id.middleName, id.lastName),
+              email: str(id.email),
+              phone: str(id.phone),
+              address1: str(id.address1),
+              address2: join(", ", id.address2, id.address3),
+              city: str(id.city),
+              region: str(id.state),
+              postalCode: str(id.postalCode),
+              country: str(id.country),
+              notes: joinNotes(notes, fieldLines([...extras, ...fields])),
+            },
+          },
+          folder
+        );
+      }
+      case 5: {
+        const key = (item.sshKey ?? {}) as BitwardenSshKey;
+        return out.add(
+          row,
+          {
+            type: "SSH_KEY",
+            name: itemName(str(item.name), "", "SSH key"),
+            favorite,
+            secret: {
+              privateKey: str(key.privateKey),
+              publicKey: str(key.publicKey),
+              fingerprint: "", // recomputed in the browser before saving
+              passphrase: "",
+              notes: joinNotes(notes, fieldLines(fields)),
+            },
+          },
+          folder
+        );
+      }
       default: {
-        const kind = BITWARDEN_TYPES[Number(item.type)] ?? "Item";
         const details = flattenFields(item.card ?? item.identity ?? item.sshKey);
         if (!str(item.name) && details.length === 0 && !notes) {
           return out.skip(row, "Empty item");
@@ -121,16 +229,9 @@ export function parseBitwardenJson(text: string): ImportResult {
           row,
           {
             type: "SECURE_NOTE",
-            name: itemName(str(item.name), "", kind),
+            name: itemName(str(item.name), "", "Item"),
             favorite,
-            secret: {
-              content: joinNotes(
-                `Bitwarden ${kind.toLowerCase()}`,
-                fieldLines(details),
-                notes,
-                fieldLines(fields)
-              ),
-            },
+            secret: { content: joinNotes(fieldLines(details), notes, fieldLines(fields)) },
           },
           folder
         );

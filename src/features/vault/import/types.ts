@@ -1,8 +1,11 @@
 import type {
   ApiKeySecret,
   LoginSecret,
+  IdentitySecret,
   OtpSecretSecret,
+  PaymentCardSecret,
   SecureNoteSecret,
+  SshKeySecret,
   WifiPasswordSecret,
 } from "@/types/vault";
 
@@ -21,7 +24,10 @@ export type ImportedItem =
   | (Base & { type: "SECURE_NOTE"; secret: SecureNoteSecret })
   | (Base & { type: "API_KEY"; secret: ApiKeySecret })
   | (Base & { type: "WIFI_PASSWORD"; secret: WifiPasswordSecret })
-  | (Base & { type: "OTP_SECRET"; secret: OtpSecretSecret });
+  | (Base & { type: "OTP_SECRET"; secret: OtpSecretSecret })
+  | (Base & { type: "SSH_KEY"; secret: SshKeySecret })
+  | (Base & { type: "PAYMENT_CARD"; secret: PaymentCardSecret })
+  | (Base & { type: "IDENTITY"; secret: IdentitySecret });
 
 /** A row (CSV: data row, 1-based, header excluded) or entry (JSON: 1-based) that was left out. */
 export interface SkippedEntry {

@@ -80,6 +80,18 @@
         "password": "pw"
       }
     },
-    null
+    null,
+    {
+      "id": "a8",
+      "type": 5,
+      "name": "Deploy key",
+      "notes": "CI only",
+      "favorite": false,
+      "sshKey": {
+        "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----",
+        "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHsWSZklbBUMUnxGPjDjMlwUAH4sX1kffb1/9Y5fv0bJ deploy@ci",
+        "keyFingerprint": "SHA256:not-trusted"
+      }
+    }
   ]
 }

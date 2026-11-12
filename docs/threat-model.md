@@ -117,7 +117,10 @@ sharing: item key (random, per share) ──► one shared copy; ECDH P-256(ephe
 
 - Every item is encrypted with **AES-256-GCM and a fresh random 96-bit IV**. The plaintext is
   `{ name, secret }`, so **item names are encrypted** together with usernames, passwords, URLs,
-  notes, keys and authenticator (TOTP) secrets.
+  notes, keys, authenticator (TOTP) secrets, SSH keys and passphrases, card numbers and CVVs, and
+  identity details. An SSH key's fingerprint is computed in the browser (`src/lib/crypto/ssh.ts`),
+  including on import, where a fingerprint in the file is never trusted, and a card's brand comes
+  from its number. Both are stored inside the ciphertext.
 - **Associated data (AAD)** binds each ciphertext to its row: `kc:v2|<userId>|<itemId>|<type>`.
   Item ids are random UUIDs generated in the browser before encryption, and the server refuses
   duplicates. A server that swaps ciphertexts between items, item types or users makes decryption
@@ -261,7 +264,8 @@ folder names.
 
 - the account email and name, and the account password while signing in, signing up, resetting it
   or confirming it (only its Argon2id hash is stored);
-- for each item: its **type**, **favourite** flag, **folder** (which items share a folder, not the
+- for each item: its **type** (login, secure note, API key, Wi-Fi password, authenticator, SSH
+  key, payment card or identity, so the server knows, say, how many cards a vault holds), **favourite** flag, **folder** (which items share a folder, not the
   folder's name), **created/updated times**, and **when it was moved to Trash** (`deletedAt`;
   trashed items are purged 30 days later); the ciphertext reveals roughly how large each item
   is, and the row count reveals how many items there are;

@@ -73,3 +73,31 @@ describe("sealImportBatches", () => {
     expect(plain?.every((s) => s.folderId === null)).toBe(true);
   });
 });
+
+describe("sealImportBatches: SSH keys", () => {
+  it("computes the fingerprint in the browser instead of trusting the file", async () => {
+    const key = await deriveVaultKey("test-master", generateSalt(), 1_000);
+    const items: ImportedItem[] = [
+      {
+        type: "SSH_KEY",
+        name: "Deploy",
+        favorite: false,
+        secret: {
+          privateKey: "",
+          publicKey:
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHsWSZklbBUMUnxGPjDjMlwUAH4sX1kffb1/9Y5fv0bJ ci",
+          fingerprint: "SHA256:forged-by-the-file",
+          passphrase: "",
+          notes: "",
+        },
+      },
+    ];
+    const [sealed] = (await sealImportBatches(items, key, USER_ID)).flat();
+    const opened = await openItem<{ fingerprint: string }>(
+      key,
+      { ...sealed!, name: null },
+      USER_ID
+    );
+    expect(opened.secret.fingerprint).toBe("SHA256:BZs87rCBW24P5wETnuzfGAve7N+V4TxbUAU9Ler+f4U");
+  });
+});

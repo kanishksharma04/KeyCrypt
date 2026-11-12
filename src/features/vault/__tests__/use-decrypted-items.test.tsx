@@ -10,7 +10,16 @@ import { filterVaultItems } from "../vault-toolbar";
 import { ViewItemDialog } from "../view-item-dialog";
 
 const USER_ID = "cuser000000000000000000001";
-const TYPES: VaultItemType[] = ["LOGIN", "SECURE_NOTE", "API_KEY", "WIFI_PASSWORD", "OTP_SECRET"];
+const TYPES: VaultItemType[] = [
+  "LOGIN",
+  "SECURE_NOTE",
+  "API_KEY",
+  "WIFI_PASSWORD",
+  "OTP_SECRET",
+  "SSH_KEY",
+  "PAYMENT_CARD",
+  "IDENTITY",
+];
 const TIMES = { createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z" };
 
 let key: CryptoKey;
@@ -60,6 +69,34 @@ describe("useDecryptedItems", () => {
       notes: "",
       passwordHistory: [],
     });
+
+    expect(items.find((i) => i.type === "SSH_KEY")?.secret).toEqual({
+      privateKey: "",
+      publicKey: "",
+      fingerprint: "",
+      passphrase: "",
+      notes: "",
+    });
+    expect(items.find((i) => i.type === "PAYMENT_CARD")?.secret).toEqual({
+      cardholder: "",
+      number: "",
+      expiry: "",
+      cvv: "",
+      brand: "",
+      notes: "",
+    });
+    expect(Object.keys(items.find((i) => i.type === "IDENTITY")?.secret ?? {}).sort()).toEqual([
+      "address1",
+      "address2",
+      "city",
+      "country",
+      "email",
+      "fullName",
+      "notes",
+      "phone",
+      "postalCode",
+      "region",
+    ]);
 
     // Searching for something that doesn't match the name reads the secret fields.
     expect(filterVaultItems(items, "github", false)).toEqual([]);

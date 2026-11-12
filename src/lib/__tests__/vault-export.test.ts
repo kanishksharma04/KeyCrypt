@@ -259,3 +259,100 @@ describe("password history in exports", () => {
     for (const { password } of HISTORY) expect(csv).not.toContain(password);
   });
 });
+
+describe("SSH keys, payment cards and identities", () => {
+  const PUB =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHsWSZklbBUMUnxGPjDjMlwUAH4sX1kffb1/9Y5fv0bJ test@keycrypt";
+  const NEW_ITEMS: DecryptedVaultItem[] = [
+    {
+      ...T,
+      id: "c10",
+      type: "SSH_KEY",
+      name: "Work laptop",
+      favorite: false,
+      secret: {
+        privateKey:
+          "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\nBBBB\n-----END OPENSSH PRIVATE KEY-----",
+        publicKey: PUB,
+        fingerprint: "SHA256:BZs87rCBW24P5wETnuzfGAve7N+V4TxbUAU9Ler+f4U",
+        passphrase: "ssh-pass",
+        notes: "laptop key",
+      },
+    },
+    {
+      ...T,
+      id: "c11",
+      type: "PAYMENT_CARD",
+      name: "Visa",
+      favorite: true,
+      secret: {
+        cardholder: "Jane Doe",
+        number: "4242 4242 4242 4242",
+        expiry: "04/29",
+        cvv: "987",
+        brand: "Visa",
+        notes: "",
+      },
+    },
+    {
+      ...T,
+      id: "c12",
+      type: "IDENTITY",
+      name: "Personal",
+      favorite: false,
+      secret: {
+        fullName: "Jane Doe",
+        email: "jane@example.test",
+        phone: "+44 20 7946 0000",
+        address1: "1 High Street",
+        address2: "",
+        city: "London",
+        region: "",
+        postalCode: "N1 9GU",
+        country: "United Kingdom",
+        notes: "home",
+      },
+    },
+  ];
+
+  it("exports them to CSV as notes with custom fields, and they re-import as the same types", async () => {
+    const { parseImportFile } = await import("@/features/vault/import");
+    const csv = toBitwardenCsv(NEW_ITEMS);
+    const rows = parseCsv(csv).slice(1);
+    expect(rows.map((r) => r[2])).toEqual(["note", "note", "note"]);
+
+    const { items, skipped } = await parseImportFile("bitwarden-csv", csv);
+    expect(skipped).toEqual([]);
+    expect(items.map((i) => i.type)).toEqual(["SSH_KEY", "PAYMENT_CARD", "IDENTITY"]);
+    const [ssh, card, identity] = items;
+    expect(ssh?.secret).toMatchObject({
+      privateKey: (NEW_ITEMS[0]?.secret as { privateKey: string }).privateKey,
+      publicKey: PUB,
+      passphrase: "ssh-pass",
+      notes: "laptop key",
+    });
+    expect(card?.secret).toEqual(NEW_ITEMS[1]?.secret);
+    expect(identity?.secret).toEqual(NEW_ITEMS[2]?.secret);
+  });
+
+  it("round-trip through the encrypted export and a KeyCrypt import", async () => {
+    const { encryptExport } = await import("@/lib/crypto");
+    const { parseImportFile } = await import("@/features/vault/import");
+    const file = await encryptExport(buildExportPayload(NEW_ITEMS), "export-pw-123", {
+      memoryKiB: 8_192,
+      iterations: 1,
+      parallelism: 1,
+      hashLength: 32,
+    });
+    const { items } = await parseImportFile(
+      "keycrypt-export",
+      JSON.stringify(file),
+      "export-pw-123"
+    );
+    expect(items.map((i) => i.type)).toEqual(["SSH_KEY", "PAYMENT_CARD", "IDENTITY"]);
+    expect(items[1]?.secret).toEqual(NEW_ITEMS[1]?.secret);
+    expect(items[2]?.secret).toEqual(NEW_ITEMS[2]?.secret);
+    // The fingerprint is recomputed when sealing, never trusted from the file.
+    expect(items[0]?.secret).toMatchObject({ publicKey: PUB, fingerprint: "" });
+  });
+});

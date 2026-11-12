@@ -11,6 +11,9 @@ const VALID_TYPES: VaultItemType[] = [
   "API_KEY",
   "WIFI_PASSWORD",
   "OTP_SECRET",
+  "SSH_KEY",
+  "PAYMENT_CARD",
+  "IDENTITY",
 ];
 
 export default async function VaultPage({

@@ -21,6 +21,9 @@ import { SecureNoteDialog } from "./secure-note-dialog";
 import { ApiKeyDialog } from "./api-key-dialog";
 import { WifiPasswordDialog } from "./wifi-password-dialog";
 import { OtpSecretDialog } from "./otp-secret-dialog";
+import { SshKeyDialog } from "./ssh-key-dialog";
+import { PaymentCardDialog } from "./payment-card-dialog";
+import { IdentityDialog } from "./identity-dialog";
 import { totpParamsToUri } from "@/lib/crypto";
 import { useDecryptedItems } from "./use-decrypted-items";
 import { useDecryptedFolders } from "./folder-payload";
@@ -309,6 +312,27 @@ export function VaultList({
         }}
         mode="create"
       />
+      <SshKeyDialog
+        open={createType === "SSH_KEY"}
+        onOpenChange={(o) => {
+          if (!o) setCreateType(null);
+        }}
+        mode="create"
+      />
+      <PaymentCardDialog
+        open={createType === "PAYMENT_CARD"}
+        onOpenChange={(o) => {
+          if (!o) setCreateType(null);
+        }}
+        mode="create"
+      />
+      <IdentityDialog
+        open={createType === "IDENTITY"}
+        onOpenChange={(o) => {
+          if (!o) setCreateType(null);
+        }}
+        mode="create"
+      />
 
       {/* ── Edit dialogs (always rendered, open toggled by editItem type) ─── */}
       <LoginItemDialog
@@ -385,6 +409,57 @@ export function VaultList({
                 notes: editItem.secret.notes,
               }
             : undefined
+        }
+      />
+
+      <SshKeyDialog
+        open={editItem?.type === "SSH_KEY"}
+        onOpenChange={(o) => {
+          if (!o) setEditItem(null);
+        }}
+        mode="edit"
+        itemId={editItem?.id}
+        initialValues={
+          editItem?.type === "SSH_KEY"
+            ? {
+                name: editItem.name,
+                privateKey: editItem.secret.privateKey,
+                publicKey: editItem.secret.publicKey,
+                passphrase: editItem.secret.passphrase,
+                notes: editItem.secret.notes,
+              }
+            : undefined
+        }
+      />
+      <PaymentCardDialog
+        open={editItem?.type === "PAYMENT_CARD"}
+        onOpenChange={(o) => {
+          if (!o) setEditItem(null);
+        }}
+        mode="edit"
+        itemId={editItem?.id}
+        initialValues={
+          editItem?.type === "PAYMENT_CARD"
+            ? {
+                name: editItem.name,
+                cardholder: editItem.secret.cardholder,
+                number: editItem.secret.number,
+                expiry: editItem.secret.expiry,
+                cvv: editItem.secret.cvv,
+                notes: editItem.secret.notes,
+              }
+            : undefined
+        }
+      />
+      <IdentityDialog
+        open={editItem?.type === "IDENTITY"}
+        onOpenChange={(o) => {
+          if (!o) setEditItem(null);
+        }}
+        mode="edit"
+        itemId={editItem?.id}
+        initialValues={
+          editItem?.type === "IDENTITY" ? { name: editItem.name, ...editItem.secret } : undefined
         }
       />
 

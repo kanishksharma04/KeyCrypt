@@ -97,6 +97,10 @@ and decryption happens in the browser.
   `VaultMeta` (`verificationBlob` + `verificationIv`) alongside the salt. Unlock decrypts
   it client-side to check the master password (`src/lib/crypto/verification.ts`);
   nothing is compared on the server.
+- Item types (`VaultItemType`): LOGIN, SECURE_NOTE, API_KEY, WIFI_PASSWORD, OTP_SECRET, SSH_KEY,
+  PAYMENT_CARD, IDENTITY. SSH fingerprints are computed in the browser (`sshKeyFingerprint`,
+  `src/lib/crypto/ssh.ts`, also on import); a card's brand comes from its number
+  (`src/features/vault/payment-card.ts`) and the list shows it masked. Vault health covers logins only.
 - `VaultItem` stores `ciphertext` + `iv`. The v2 payload is `{ name, secret }`: item **names
   are encrypted** with the secret (`sealItem`/`openItem` in `src/features/vault/item-payload.ts`)
   and `VaultItem.name` is null; names are decrypted, searched and sorted in the browser

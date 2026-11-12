@@ -42,6 +42,9 @@
   --type-api: #7c55b8;
   --type-wifi: #2f8f7e;
   --type-otp: #3f8f5a;
+  --type-ssh: #56606f;
+  --type-card: #b0475b;
+  --type-identity: #86742a;
 
   /* shadcn variables — light */
   --background: #faf8f3;
@@ -91,6 +94,9 @@
   --type-api: #b393d9;
   --type-wifi: #6fc2b0;
   --type-otp: #93c08a;
+  --type-ssh: #a5aebb;
+  --type-card: #e38c9f;
+  --type-identity: #d3c374;
 
   /* shadcn variables — dark */
   --background: #121113;
@@ -165,6 +171,9 @@
   --color-type-api: var(--type-api);
   --color-type-wifi: var(--type-wifi);
   --color-type-otp: var(--type-otp);
+  --color-type-ssh: var(--type-ssh);
+  --color-type-card: var(--type-card);
+  --color-type-identity: var(--type-identity);
   /* A solid, slightly lifted card colour: hovered list rows and what sits on them. */
   --color-row-hover: var(--secondary);
   --font-sans: var(--font-inter);

@@ -36,9 +36,10 @@ export default function PrivacyPage() {
           </li>
           <li>
             Your <strong>decrypted data</strong>: item names, usernames, passwords, URLs, notes, API
-            keys, Wi-Fi passwords, authenticator (TOTP) secrets, folder names and the contents of
-            items shared with you or by you. All of these are encrypted in your browser with
-            AES-256-GCM before they are uploaded.
+            keys, Wi-Fi passwords, authenticator (TOTP) secrets, SSH keys, payment card numbers and
+            CVVs, identity details, folder names and the contents of items shared with you or by
+            you. All of these are encrypted in your browser with AES-256-GCM before they are
+            uploaded.
           </li>
         </ul>
       </LegalSection>
@@ -58,10 +59,10 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Plain-text metadata:</strong> each item&apos;s type (for example &ldquo;a
-            login&rdquo;), whether it is a favourite, which folder it is in (not the folder&apos;s
-            name), when it was created and last updated, and when it was moved to Trash. From the
-            ciphertext the server can also tell how many items you have and roughly how large each
-            one is.
+            login&rdquo; or &ldquo;a payment card&rdquo;), whether it is a favourite, which folder
+            it is in (not the folder&apos;s name), when it was created and last updated, and when it
+            was moved to Trash. From the ciphertext the server can also tell how many items you have
+            and roughly how large each one is.
           </li>
           <li>
             <strong>Two-factor sign-in</strong> (if you turn it on): your authenticator secret,

@@ -32,6 +32,9 @@ const TYPE_LABELS: Record<string, [string, string]> = {
   API_KEY: ["API key", "API keys"],
   WIFI_PASSWORD: ["Wi-Fi password", "Wi-Fi passwords"],
   OTP_SECRET: ["authenticator", "authenticators"],
+  SSH_KEY: ["SSH key", "SSH keys"],
+  PAYMENT_CARD: ["payment card", "payment cards"],
+  IDENTITY: ["identity", "identities"],
 };
 
 function plural(type: string, n: number): string {

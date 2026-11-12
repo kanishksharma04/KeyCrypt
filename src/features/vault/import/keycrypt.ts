@@ -1,7 +1,7 @@
 import { decryptExport, EXPORT_FORMAT } from "@/lib/crypto";
 import { readPasswordHistory } from "../password-history";
 import type { VaultExportPayload } from "@/lib/vault-export";
-import { ImportCollector, asWifiSecurity, importedTotp, str } from "./normalize";
+import { ImportCollector, asWifiSecurity, importedTotp, paymentCard, str } from "./normalize";
 import { ImportFormatError, type ImportResult } from "./types";
 
 // KeyCrypt's own password-protected export (Settings → Export, "keycrypt-export" v2, or v1 from before Argon2id).
@@ -135,6 +135,63 @@ export async function parseKeyCryptExport(
           folder
         );
       }
+      case "SSH_KEY":
+        return out.add(
+          row,
+          {
+            type: "SSH_KEY",
+            name,
+            favorite,
+            secret: {
+              privateKey: str(s.privateKey),
+              publicKey: str(s.publicKey),
+              fingerprint: "", // recomputed in the browser before saving
+              passphrase: str(s.passphrase),
+              notes: str(s.notes),
+            },
+          },
+          folder
+        );
+      case "PAYMENT_CARD":
+        return out.add(
+          row,
+          {
+            type: "PAYMENT_CARD",
+            name,
+            favorite,
+            secret: paymentCard({
+              cardholder: str(s.cardholder),
+              number: str(s.number),
+              expiry: str(s.expiry),
+              cvv: str(s.cvv),
+              brand: str(s.brand),
+              notes: str(s.notes),
+            }),
+          },
+          folder
+        );
+      case "IDENTITY":
+        return out.add(
+          row,
+          {
+            type: "IDENTITY",
+            name,
+            favorite,
+            secret: {
+              fullName: str(s.fullName),
+              email: str(s.email),
+              phone: str(s.phone),
+              address1: str(s.address1),
+              address2: str(s.address2),
+              city: str(s.city),
+              region: str(s.region),
+              postalCode: str(s.postalCode),
+              country: str(s.country),
+              notes: str(s.notes),
+            },
+          },
+          folder
+        );
       default:
         return out.skip(row, `Unknown item type “${str(item.type) || "(none)"}”`);
     }

@@ -1,6 +1,7 @@
 import { generateItemId } from "@/lib/crypto";
 import { IMPORT_BATCH_MAX } from "@/schemas/server";
 import { sealItem } from "../item-payload";
+import { completeSshKey } from "../ssh-key";
 import type { ImportedItem } from "./types";
 
 // Encrypt imported items in the browser (crypto v2: { name, secret } with AAD
@@ -46,9 +47,11 @@ export async function sealImportBatches(
   const sealed = await Promise.all(
     items.map(async (item) => {
       const id = generateItemId();
+      // SSH fingerprints are always computed here, never taken from the file.
+      const secret = item.type === "SSH_KEY" ? await completeSshKey(item.secret) : item.secret;
       const { ciphertext, iv } = await sealItem(
         key,
-        { id, type: item.type, name: item.name, secret: item.secret },
+        { id, type: item.type, name: item.name, secret },
         userId
       );
       const folderId = item.folder ? (folderIds.get(folderKey(item.folder)) ?? null) : null;
