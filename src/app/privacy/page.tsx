@@ -16,7 +16,7 @@ export default function PrivacyPage() {
     <LegalPage
       label="Privacy"
       title="Privacy policy"
-      updated="10 November 2026"
+      updated="12 November 2026"
       intro={
         <p>
           KeyCrypt is a zero-knowledge password manager: your vault is encrypted and decrypted in
@@ -68,8 +68,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Passkeys</strong> (if you add any): each passkey&apos;s public key, its name and
-            when it was added and last used. The private key never leaves your device, and passkeys
-            don&apos;t unlock your vault.
+            when it was added and last used. The private key never leaves your device. If you let a
+            passkey unlock your vault, we also store a copy of your vault key encrypted with a key
+            only that passkey can produce.
           </li>
           <li>
             <strong>An activity log</strong> of account events (for example sign-ins, item changes,

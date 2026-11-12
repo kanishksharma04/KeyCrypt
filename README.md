@@ -19,7 +19,7 @@ The full [threat model](docs/threat-model.md) covers assets, attackers, trust bo
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Ciphertext of each item's name and contents (AES-256-GCM)                                                                                                                             | Master password                                                   |
 | Random IV per item                                                                                                                                                                    | Vault key                                                         |
-| Salt, wrapped vault key (master password + recovery key), verifier                                                                                                                    | Item names and contents (usernames, passwords, URLs, notes, keys) |
+| Salt, wrapped vault key (master password + recovery key + optional passkeys), verifier                                                                                                | Item names and contents (usernames, passwords, URLs, notes, keys) |
 | Argon2id hash of the account password; two-factor secret (encrypted with a server key) and backup-code hashes; passkey public keys                                                    | Recovery key                                                      |
 | **Plain-text metadata:** item types, favourite flags, created/updated times, when an item was moved to Trash (`deletedAt`), which folder each item is in (folder names are encrypted) |                                                                   |
 | **Audit log:** account events with timestamps, IP address and browser, item type on create, export format; kept 180 days                                                              |                                                                   |
@@ -107,7 +107,8 @@ The vault key exists only in this page's memory. It is never written to disk or 
 
 - Email + password sign-up with optional email verification
 - Optional two-factor sign-in (TOTP authenticator app, 10 one-time backup codes)
-- Passkeys (WebAuthn): add them in Settings → Passkeys and choose "Sign in with a passkey" on the sign-in page. A passkey signs in to the account only; the vault still needs the master password. Passkeys are bound to the app's host (`NEXT_PUBLIC_APP_URL`), so they don't work on preview URLs
+- Passkeys (WebAuthn): add them in Settings → Passkeys and choose "Sign in with a passkey" on the sign-in page. Signing in with a passkey doesn't unlock the vault by itself.
+- **Unlock with passkey (optional, WebAuthn PRF)**: in Settings → Passkeys, "Use to unlock vault" wraps your vault key under a key derived in the browser from the passkey's PRF output (`src/lib/crypto/prf.ts`); the unlock page then offers "Unlock with passkey". Your master password always keeps working. It needs a browser and passkey with PRF support (recent Chrome/Edge/Safari with platform or synced passkeys; not every security key or browser). A synced passkey can unlock your vault wherever it syncs, so your vault is then also protected by that passkey provider's account. See the threat model. Passkeys are bound to the app's host (`NEXT_PUBLIC_APP_URL`), so they don't work on preview URLs
 - Sign out of all devices; permanent account deletion from Settings
 - Password visibility toggle on sign-in, sign-up, and vault unlock forms
 - Sign-out from vault header or settings

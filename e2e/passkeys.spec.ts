@@ -46,6 +46,8 @@ test("add a passkey, then sign in with it; the vault still needs the master pass
       transport: "internal",
       hasResidentKey: true,
       hasUserVerification: true,
+      // WebAuthn PRF, for "Unlock with passkey".
+      hasPrf: true,
       isUserVerified: true,
       automaticPresenceSimulation: true,
     },
@@ -67,6 +69,29 @@ test("add a passkey, then sign in with it; the vault still needs the master pass
   const { credentials } = await cdp.send("WebAuthn.getCredentials", { authenticatorId });
   expect(credentials).toHaveLength(1);
   expect(credentials[0]?.isResidentCredential).toBe(true);
+
+  // Use it to unlock the vault: account password, then master password, then the passkey.
+  await list.getByRole("button", { name: "Use Test laptop to unlock the vault" }).click();
+  await confirmAccountPassword(page, "Continue");
+  const masterDialog = page.getByRole("dialog");
+  await masterDialog.getByLabel("Master password").fill(MASTER);
+  await masterDialog.getByRole("button", { name: "Use passkey to unlock" }).click();
+  await expect(page.getByText("Test laptop can now unlock your vault")).toBeVisible();
+  await expect(list.getByText(/unlocks the vault/)).toBeVisible();
+
+  // Lock, then unlock with the passkey: no master password typed.
+  await page.getByRole("button", { name: "Lock vault" }).click();
+  await expect(page).toHaveURL(/\/vault\/unlock$/);
+  await page.getByRole("button", { name: "Unlock with passkey" }).click();
+  await expect(page).toHaveURL(/\/vault$/);
+
+  // The master password still works too.
+  await page.getByRole("button", { name: "Lock vault" }).click();
+  await page.locator("#masterPassword").fill(MASTER);
+  await page.getByRole("button", { name: "Unlock vault" }).click();
+  await expect(page).toHaveURL(/\/vault$/);
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/vault\/settings$/);
 
   // Sign out, then sign in with the passkey: no email, no account password.
   await page.getByRole("button", { name: "Account menu" }).click();

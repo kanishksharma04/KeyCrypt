@@ -2,12 +2,23 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, Loader2, Plus } from "lucide-react";
+import { KeyRound, Loader2, LockOpen, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { startRegistration } from "@simplewebauthn/browser";
 import { useWebAuthnSupport } from "@/features/auth/use-webauthn-support";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useVaultUserId } from "@/providers/vault-user-provider";
+import { removeVaultUnlockKeyAction } from "@/server/vault-unlock-key-actions";
+import { enrollPasskeyUnlock } from "./passkey-unlock";
 import { ConfirmPasswordDialog } from "@/components/shared/confirm-password-dialog";
 import { relativeTime } from "@/lib/relative-time";
 import {
@@ -20,12 +31,28 @@ import {
 
 type Pending =
   | { kind: "add"; name: string }
-  | { kind: "remove"; credentialId: string; name: string };
+  | { kind: "remove"; credentialId: string; name: string }
+  | { kind: "unlock"; credentialId: string; name: string };
 
-/** Settings → Passkeys: add (after an account-password confirmation), rename, remove. */
-export function PasskeySettings({ passkeys }: { passkeys: PasskeyRow[] }) {
+/**
+ * Settings → Passkeys: add (after an account-password confirmation), rename,
+ * remove, and choose which passkeys can also unlock the vault (WebAuthn PRF).
+ */
+export function PasskeySettings({
+  passkeys,
+  unlockIds = [],
+}: {
+  passkeys: PasskeyRow[];
+  /** Credential ids of passkeys set up to unlock the vault. */
+  unlockIds?: string[];
+}) {
   const router = useRouter();
+  const userId = useVaultUserId();
   const supported = useWebAuthnSupport(true);
+  // Second step of "Use to unlock vault": the master password (after the account password).
+  const [unlockFor, setUnlockFor] = useState<{ credentialId: string; name: string } | null>(null);
+  const [masterPassword, setMasterPassword] = useState("");
+  const [unlockError, setUnlockError] = useState<string>();
   const [name, setName] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [editing, setEditing] = useState<{ credentialId: string; name: string } | null>(null);
@@ -55,6 +82,11 @@ export function PasskeySettings({ passkeys }: { passkeys: PasskeyRow[] }) {
         toast.success("Passkey added");
         setName("");
       }
+    } else if (pending.kind === "unlock") {
+      // Account password confirmed; now the master password (in this browser only).
+      setUnlockFor({ credentialId: pending.credentialId, name: pending.name });
+      setPending(null);
+      return;
     } else {
       const result = await removePasskeyAction({ credentialId: pending.credentialId });
       if (result.error) toast.error(result.error);
@@ -62,6 +94,32 @@ export function PasskeySettings({ passkeys }: { passkeys: PasskeyRow[] }) {
     }
     setPending(null);
     router.refresh();
+  }
+
+  function enroll() {
+    if (!unlockFor) return;
+    const target = unlockFor;
+    setUnlockError(undefined);
+    startTransition(async () => {
+      const result = await enrollPasskeyUnlock(target.credentialId, masterPassword, userId);
+      setMasterPassword("");
+      if (!result.ok) {
+        setUnlockError(result.error);
+        return;
+      }
+      toast.success(`${target.name} can now unlock your vault`);
+      setUnlockFor(null);
+      router.refresh();
+    });
+  }
+
+  function stopUnlocking(credentialId: string, passkeyName: string) {
+    startTransition(async () => {
+      const result = await removeVaultUnlockKeyAction({ credentialId });
+      if (result.error) toast.error(result.error);
+      else toast.success(`${passkeyName} no longer unlocks your vault`);
+      router.refresh();
+    });
   }
 
   function saveRename() {
@@ -105,8 +163,32 @@ export function PasskeySettings({ passkeys }: { passkeys: PasskeyRow[] }) {
                     ? `last used ${relativeTime(p.lastUsedAt, { style: "long", longAgo: "ago" }).toLowerCase()}`
                     : "not used yet"}
                   {p.backedUp ? " · synced" : ""}
+                  {unlockIds.includes(p.credentialId) ? " · unlocks the vault" : ""}
                 </p>
               </div>
+              {unlockIds.includes(p.credentialId) ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => stopUnlocking(p.credentialId, p.name)}
+                  disabled={isPending}
+                  aria-label={`Stop using ${p.name} to unlock the vault`}
+                >
+                  Stop using to unlock
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setPending({ kind: "unlock", credentialId: p.credentialId, name: p.name })
+                  }
+                  aria-label={`Use ${p.name} to unlock the vault`}
+                >
+                  <LockOpen className="size-3.5" aria-hidden="true" />
+                  Use to unlock vault
+                </Button>
+              )}
               {editing?.credentialId === p.credentialId ? (
                 <Button size="sm" onClick={saveRename} disabled={isPending || !editing.name.trim()}>
                   Save
@@ -176,15 +258,73 @@ export function PasskeySettings({ passkeys }: { passkeys: PasskeyRow[] }) {
           if (!open) setPending(null);
         }}
         onConfirmed={confirmed}
-        title={pending?.kind === "remove" ? `Remove ${pending.name}?` : "Add a passkey"}
+        title={
+          pending?.kind === "remove"
+            ? `Remove ${pending.name}?`
+            : pending?.kind === "unlock"
+              ? `Unlock your vault with ${pending.name}`
+              : "Add a passkey"
+        }
         description={
           pending?.kind === "remove"
-            ? "You won't be able to sign in with this passkey any more."
-            : "Confirm your account password, then follow your browser's prompt to create the passkey."
+            ? "You won't be able to sign in with this passkey any more, and it will stop unlocking your vault."
+            : pending?.kind === "unlock"
+              ? "Confirm your account password. Next you'll enter your master password and use the passkey."
+              : "Confirm your account password, then follow your browser's prompt to create the passkey."
         }
         confirmLabel={pending?.kind === "remove" ? "Remove passkey" : "Continue"}
         destructive={pending?.kind === "remove"}
       />
+
+      <Dialog
+        open={unlockFor !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setUnlockFor(null);
+            setMasterPassword("");
+            setUnlockError(undefined);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              enroll();
+            }}
+            className="space-y-4"
+          >
+            <DialogHeader>
+              <DialogTitle>Enter your master password</DialogTitle>
+              <DialogDescription>
+                It stays in this browser. Your browser will then ask for {unlockFor?.name}, and your
+                vault key is wrapped with a key only that passkey can produce. Your master password
+                keeps working too.
+              </DialogDescription>
+            </DialogHeader>
+            <Input
+              id="enroll-master-password"
+              type="password"
+              aria-label="Master password"
+              autoComplete="current-password"
+              value={masterPassword}
+              onChange={(e) => setMasterPassword(e.target.value)}
+              autoFocus
+            />
+            {unlockError && (
+              <p className="text-destructive text-sm" role="alert">
+                {unlockError}
+              </p>
+            )}
+            <DialogFooter>
+              <Button type="submit" disabled={isPending || !masterPassword}>
+                {isPending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+                Use passkey to unlock
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

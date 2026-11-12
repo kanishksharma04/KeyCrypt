@@ -29,8 +29,13 @@ and decryption happens in the browser.
   `src/lib/webauthn.ts` (rpID/origin from `NEXT_PUBLIC_APP_URL`, single-use 5-minute challenges in
   `WebAuthnChallenge`, counter check), stored in `Authenticator`. Sign-in is a second Credentials
   provider `passkey` (`src/lib/authorize-passkey.ts`, UV required, counts as 2FA). Add/remove need
-  `requireRecentReauth`; audit `auth.passkey.added/removed/signin`. Passkeys never touch the vault
-  key. Tests use `src/test/integration/soft-authenticator.ts` and a CDP virtual authenticator.
+  `requireRecentReauth`; audit `auth.passkey.added/removed/signin`. Sign-in alone never unlocks
+  the vault. Tests use `src/test/integration/soft-authenticator.ts` and a CDP virtual authenticator.
+- **Passkey vault unlock (PRF, optional)**: `derivePrfKek` (`src/lib/crypto/prf.ts`, HKDF-SHA-256
+  bound to user + credential id, labels distinct from recovery) wraps the vault key; stored in
+  `VaultUnlockKey` (cascade-deleted with the passkey). Enroll needs the master password (extractable
+  copy) + `requireRecentReauth`; the WebAuthn PRF call is browser-only
+  (`src/features/vault/passkey-unlock.ts`). The master password always still works.
 - **Sessions**: Auth.js JWTs, 7-day max age, revocable by bumping `User.tokenVersion`
   (checked at most every 60 s in the jwt callback, `src/lib/session-version.ts`).
   "Sign out of all devices" and password reset both bump it.

@@ -25,7 +25,8 @@ import {
 
 // Passkeys for signing in to the account (Settings → Passkeys, and the sign-in
 // page). Adding or removing one needs a recent account-password confirmation.
-// Passkeys never unlock the vault.
+// Signing in with a passkey never unlocks the vault; that needs a separate
+// PRF enrollment (src/server/vault-unlock-key-actions.ts).
 
 export interface PasskeyRow {
   credentialId: string;

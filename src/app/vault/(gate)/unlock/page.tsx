@@ -24,6 +24,13 @@ export default async function VaultUnlockPage() {
     },
   });
 
+  // Passkeys set up to unlock the vault: their wrapped vault keys (ciphertext).
+  const unlockKeys = await db.vaultUnlockKey.findMany({
+    where: { userId: session.user.id },
+    select: { credentialId: true, wrappedKey: true, iv: true },
+    orderBy: { createdAt: "asc" },
+  });
+
   // No vault configured yet — redirect to setup
   if (!vaultMeta || !vaultMeta.verificationBlob || !vaultMeta.verificationIv) {
     redirect("/vault/setup");
@@ -32,6 +39,7 @@ export default async function VaultUnlockPage() {
   return (
     <UnlockForm
       userId={session.user.id}
+      unlockKeys={unlockKeys}
       meta={{
         cryptoVersion: vaultMeta.cryptoVersion,
         kdf: vaultMeta.kdf,

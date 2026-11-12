@@ -303,3 +303,15 @@ export const passkeySignInCredentials = z.object({
   /** The browser's AuthenticationResponseJSON, as a JSON string. */
   response: z.string().min(2).max(100_000),
 });
+
+// ─── Vault unlock with a passkey (WebAuthn PRF) ──────────────────────────────
+
+/** Enrolling a passkey to unlock the vault: the vault key wrapped under its PRF KEK. */
+export const enrollVaultUnlockKeyInput = z.object({
+  credentialId: base64url(1024),
+  wrappedKey: wrappedVaultKeySchema,
+  iv: ivSchema,
+  /** Proves the browser wrapped the CURRENT vault key (as for the recovery kit). */
+  currentWrappedVaultKey: wrappedVaultKeySchema,
+  currentWrapIv: ivSchema,
+});

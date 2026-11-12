@@ -44,6 +44,8 @@ export {
 } from "./recovery";
 export type { ItemAadContext } from "./aad";
 
+export { derivePrfKek, vaultUnlockPrfInput, PrfUnavailableError, PRF_OUTPUT_BYTES } from "./prf";
+
 export {
   generateVaultKey,
   wrapVaultKey,

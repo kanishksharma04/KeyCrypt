@@ -37,6 +37,8 @@ model User {
   sessions       Session[]
   // WebAuthn passkeys for signing in (Settings → Passkeys). Never used for the vault key.
   authenticators Authenticator[]
+  // The vault key wrapped under keys from passkeys (WebAuthn PRF), for "Unlock with passkey".
+  vaultUnlockKeys VaultUnlockKey[]
   vaultMeta      VaultMeta?
   vaultItems     VaultItem[]
   folders        Folder[]
@@ -110,9 +112,28 @@ model Authenticator {
   createdAt            DateTime  @default(now())
   lastUsedAt           DateTime?
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vaultUnlockKey VaultUnlockKey?
 
   @@id([userId, credentialID])
+}
+
+// The vault key wrapped (AES-GCM) under a key-encryption key derived in the
+// browser from a passkey's WebAuthn PRF output (HKDF-SHA-256, bound to the user
+// and credential; src/lib/crypto/prf.ts). Ciphertext only: without the passkey
+// it is useless. Deleted with the passkey. The master password always still works.
+model VaultUnlockKey {
+  id           String   @id @default(cuid())
+  userId       String
+  credentialId String   @unique
+  wrappedKey   String
+  iv           String
+  createdAt    DateTime @default(now())
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  authenticator Authenticator @relation(fields: [credentialId], references: [credentialID], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // A WebAuthn challenge, single use, valid for a few minutes. userId is set for

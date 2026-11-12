@@ -17,14 +17,18 @@ import { PadlockIcon } from "@/components/shared/design-icons";
 import type { VaultMetaForUnlock } from "@/server/vault-actions";
 import { unlockVault, upgradeVaultToV2 } from "./vault-crypto";
 import { RecoveryUnlock } from "./recovery-unlock";
+import { PasskeyUnlockButton } from "./passkey-unlock-button";
+import type { EnrolledUnlockKey } from "./passkey-unlock";
 
 interface UnlockFormProps {
   meta: VaultMetaForUnlock;
   /** Binds re-encrypted items to their owner during the v1 → v2 upgrade (AAD). */
   userId: string;
+  /** Passkeys set up to unlock the vault (WebAuthn PRF); wrapped keys only. */
+  unlockKeys?: EnrolledUnlockKey[];
 }
 
-export function UnlockForm({ meta, userId }: UnlockFormProps) {
+export function UnlockForm({ meta, userId, unlockKeys = [] }: UnlockFormProps) {
   const router = useRouter();
   const [wrongPassword, setWrongPassword] = useState(false);
   const [notice, setNotice] = useState<string>();
@@ -184,6 +188,10 @@ export function UnlockForm({ meta, userId }: UnlockFormProps) {
           {isPending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
           {isPending ? "Unlocking…" : "Unlock vault"}
         </Button>
+
+        {meta.cryptoVersion === 2 && (
+          <PasskeyUnlockButton keys={unlockKeys} meta={meta} userId={userId} />
+        )}
 
         <p className="bg-secondary text-faint mt-[22px] flex items-center gap-2.5 rounded-[10px] px-3.5 py-3 text-[12.5px] leading-normal">
           <Shield className="size-4 shrink-0" strokeWidth={1.6} aria-hidden="true" />

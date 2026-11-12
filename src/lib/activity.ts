@@ -15,6 +15,8 @@ const LABELS: Record<string, string> = {
   "auth.passkey.added": "Passkey added",
   "auth.passkey.removed": "Passkey removed",
   "auth.passkey.signin": "Signed in with a passkey",
+  "vault.unlock_key.added": "Passkey set up to unlock the vault",
+  "vault.unlock_key.removed": "Passkey no longer unlocks the vault",
   "vault.setup": "Vault created",
   "vault.upgraded": "Vault encryption upgraded",
   "vault.master_password.changed": "Master password changed",

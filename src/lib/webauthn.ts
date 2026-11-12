@@ -11,8 +11,10 @@ import {
 } from "@simplewebauthn/server";
 import { db } from "@/lib/db";
 
-// Passkeys (WebAuthn) for signing in to the ACCOUNT. They never touch the vault
-// key: a passkey sign-in still leaves the vault locked.
+// Passkeys (WebAuthn) for signing in to the ACCOUNT. A passkey sign-in still
+// leaves the vault locked; a passkey unlocks the vault only if the user enrolls
+// it for that (WebAuthn PRF, src/features/vault/passkey-unlock.ts), which is
+// done in the browser and never checked here.
 //
 // Signature checks are done by @simplewebauthn/server (pinned); this module only
 // handles the relying party, single-use challenges and stored credentials.
@@ -106,6 +108,9 @@ export async function registrationOptions(user: {
     // Discoverable credentials (sign-in doesn't ask for an email first), with
     // user verification (PIN or biometrics): the passkey replaces a password.
     authenticatorSelection: { residentKey: "required", userVerification: "required" },
+    // Enable the PRF extension now, so this passkey can later unlock the vault
+    // (src/lib/crypto/prf.ts). Many security keys only support it if asked at creation.
+    extensions: { prf: {} } as Parameters<typeof generateRegistrationOptions>[0]["extensions"],
   });
   await db.webAuthnChallenge.deleteMany({ where: { userId: user.id, purpose: "register" } });
   await storeChallenge("register", options.challenge, user.id);

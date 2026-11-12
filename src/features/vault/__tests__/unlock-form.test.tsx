@@ -54,6 +54,8 @@ vi.mock("@/server/settings-actions", () => ({
 vi.mock("@/server/reauth-actions", () => ({
   confirmAccountPasswordAction: (pw: string) => server.confirmAccountPassword(pw),
 }));
+// "Unlock with passkey" (WebAuthn PRF) is covered by e2e/passkeys.spec.ts; jsdom has no WebAuthn.
+vi.mock("@/server/vault-unlock-key-actions", () => ({ enrollVaultUnlockKeyAction: vi.fn() }));
 
 const MASTER = "Correct-Master-Pass-1!";
 const USER_ID = "cuser000000000000000000001";
@@ -121,6 +123,16 @@ describe("UnlockForm (v2 vault)", () => {
     await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/vault"));
     expect(getVaultKey()?.extractable).toBe(false);
     expect(server.upgradeVault).not.toHaveBeenCalled();
+  });
+
+  it("hides 'Unlock with passkey' without WebAuthn; the master password still works", async () => {
+    const keys = [{ credentialId: "Y3JlZA", wrappedKey: "d3JhcHBlZA==", iv: "aXY=" }];
+    const user = userEvent.setup();
+    render(<UnlockForm meta={v2Meta} userId={USER_ID} unlockKeys={keys} />);
+    await user.type(screen.getByLabelText("Master password"), MASTER);
+    expect(screen.queryByRole("button", { name: "Unlock with passkey" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Unlock vault" }));
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/vault"));
   });
 
   it("requires a password before trying anything", async () => {

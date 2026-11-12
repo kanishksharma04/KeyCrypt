@@ -13,6 +13,7 @@ import { TwoFactorSettings } from "@/features/vault/two-factor-settings";
 import { DeleteAccount } from "@/features/vault/delete-account";
 import { ImportVault } from "@/features/vault/import-vault";
 import { listPasskeysAction } from "@/server/passkey-actions";
+import { getVaultUnlockKeysAction } from "@/server/vault-unlock-key-actions";
 import { PasskeySettings } from "@/features/vault/passkey-settings";
 
 export default async function SettingsPage() {
@@ -22,6 +23,7 @@ export default async function SettingsPage() {
   const activity = await getRecentActivityAction();
   const twoFactor = await getTwoFactorStatusAction();
   const passkeys = await listPasskeysAction();
+  const unlockKeys = await getVaultUnlockKeysAction();
   const vaultMeta = await db.vaultMeta.findUnique({
     where: { userId: session.user.id },
     select: { recoveryCreatedAt: true },
@@ -86,11 +88,15 @@ export default async function SettingsPage() {
         </h2>
         <p className="text-muted-foreground mb-4 text-sm">
           Sign in with your device&apos;s fingerprint, face or PIN instead of your account password.
-          A passkey signs you in to your account only: your vault still asks for your master
-          password.
+          A passkey signs you in to your account. To skip the master password too, choose &ldquo;Use
+          to unlock vault&rdquo; (needs a passkey with PRF support); your master password always
+          keeps working.
         </p>
         <div className="bg-card rounded-xl border p-4 shadow-xs">
-          <PasskeySettings passkeys={"error" in passkeys ? [] : passkeys} />
+          <PasskeySettings
+            passkeys={"error" in passkeys ? [] : passkeys}
+            unlockIds={"error" in unlockKeys ? [] : unlockKeys.map((k) => k.credentialId)}
+          />
         </div>
       </section>
 

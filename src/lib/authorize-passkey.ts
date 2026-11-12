@@ -9,8 +9,8 @@ import { authenticationResponseSchema, passkeySignInCredentials } from "@/schema
 // (its own module so integration tests can call it). The passkey signs a
 // single-use challenge from startPasskeySignInAction; src/lib/webauthn.ts checks
 // it. A passkey with user verification counts as both factors, so two-factor
-// (TOTP) isn't asked for on top. The vault stays locked: passkeys never
-// unlock it.
+// (TOTP) isn't asked for on top. The vault stays locked: sign-in never
+// unlocks it (that is the separate, opt-in PRF unlock).
 
 export class PasskeyInvalidError extends CredentialsSignin {
   code = "PASSKEY_INVALID" as const;

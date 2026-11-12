@@ -76,6 +76,7 @@ for Argon2id in a Web Worker.
 ```
 master password ──Argon2id(salt)──► KEK ──AES-GCM wrap──► wrapped vault key (stored)
 recovery key ──HKDF-SHA-256(user id)──► recovery KEK ──AES-GCM wrap──► second wrapped copy (stored)
+passkey PRF output ──HKDF-SHA-256(user id, credential id)──► PRF KEK ──AES-GCM wrap──► one copy per enrolled passkey (stored, optional)
 vault key (random AES-256-GCM) ──► items, folder names, verification blob
 ```
 
@@ -94,6 +95,19 @@ vault key (random AES-256-GCM) ──► items, folder names, verification blob
   HKDF-SHA-256 (salt `keycrypt:recovery:v1`, info bound to the user id) and wraps the same vault
   key (`recovery.ts`). HKDF is fast, which is safe because the recovery key is high-entropy.
   Using it lets the user set a new master password.
+- **Passkey unlock (optional, WebAuthn PRF)**: a passkey that supports the PRF extension returns
+  32 secret bytes for a fixed, labelled input, only after user verification on the device. They
+  never leave the browser. HKDF-SHA-256 (salt `keycrypt:prf:v1`, info bound to the user id and the
+  credential id; labels distinct from the recovery key's) turns them into a KEK that wraps the same
+  vault key (`prf.ts`); the server stores only that wrapped copy (`VaultUnlockKey`). Enrolling needs
+  an unlocked vault, the master password (to unwrap a short-lived extractable copy) and a recent
+  account-password confirmation; removing the passkey deletes its wrapped key. The master password
+  always still works. **Limits**: PRF support depends on the browser and authenticator (not every
+  passkey or browser offers it); a synced passkey (iCloud Keychain, Google Password Manager, a
+  password manager) means the vault can be unlocked wherever that passkey syncs, so the vault is then
+  only as safe as that account; anyone who can use the unlocked device's passkey (its PIN or
+  biometrics) can unlock the vault; and, like the master password, it doesn't help against
+  malicious JavaScript served by a compromised server.
 - **Legacy (crypto v1)**: older vaults used `vaultKey = PBKDF2-SHA-256(master password, salt,
 600,000 iterations)`. They are upgraded to v2 on unlock (after an account-password
   confirmation); an unlocked vault is always v2.
@@ -130,8 +144,9 @@ vault key (random AES-256-GCM) ──► items, folder names, verification blob
   the relying-party ID and origin come from `NEXT_PUBLIC_APP_URL`. Challenges are stored on the
   server, valid for 5 minutes and single use; the signature counter must increase (a cloned key is
   refused). A passkey with user verification counts as both factors, so TOTP isn't asked for on top.
-  Adding or removing one needs a recent account-password confirmation. **Passkeys never touch the
-  vault key**: after a passkey sign-in the vault is still locked behind the master password.
+  Adding or removing one needs a recent account-password confirmation. **Passkey sign-in never
+  touches the vault key**: after a passkey sign-in the vault is still locked. A passkey unlocks the
+  vault only if it was separately enrolled for that (PRF, below).
 - **Rate limits**: per IP and per email on sign-in, per IP on passkey sign-in, and per user on
   re-authentication and 2FA codes (`src/lib/rate-limit.ts`).
 
@@ -210,7 +225,8 @@ folder names.
   the verification blob;
 - the TOTP secret (encrypted with a server key the server holds) and backup-code hashes;
 - for each passkey: its credential id, public key, signature counter, name, and when it was added
-  and last used; WebAuthn challenges for 5 minutes at most;
+  and last used; WebAuthn challenges for 5 minutes at most; for passkeys set up to unlock the vault,
+  a copy of the vault key wrapped under the passkey's PRF-derived key (useless without the passkey);
 - an **audit log** of account events with timestamp, **IP address and browser (user agent)**,
   item type on create and export format, kept for **180 days** (older entries are deleted by a
   daily job, `GET /api/cron/prune-audit`, and, where no scheduler runs, by the server itself at most
