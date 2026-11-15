@@ -146,21 +146,19 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # The output depends on these two values, so they must be the production
-      # deployment's. Without them the manifest couldn't match, so don't publish one.
+      # Server-action IDs in the client chunks come from this key, so it must be the
+      # production deployment's. Without it the manifest couldn't match, so don't publish one.
       - name: Check the build settings
         env:
-          APP_URL: ${{ vars.KEYCRYPT_PUBLIC_APP_URL }}
           ACTIONS_KEY: ${{ secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY }}
         run: |
-          if [ -z "$APP_URL" ] || [ -z "$ACTIONS_KEY" ]; then
-            echo "::error::Set the KEYCRYPT_PUBLIC_APP_URL variable and the NEXT_SERVER_ACTIONS_ENCRYPTION_KEY secret (the production values) to publish a build manifest. See docs/verifying-builds.md."
+          if [ -z "$ACTIONS_KEY" ]; then
+            echo "::error::Set the NEXT_SERVER_ACTIONS_ENCRYPTION_KEY secret (the production value) to publish a build manifest. See docs/verifying-builds.md."
             exit 1
           fi
 
       - name: Build
         env:
-          NEXT_PUBLIC_APP_URL: ${{ vars.KEYCRYPT_PUBLIC_APP_URL }}
           NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${{ secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY }}
           # Validated at build time only; nothing connects during the build.
           DATABASE_URL: postgresql://build:build@localhost:5432/build

@@ -43,18 +43,22 @@ It **does not**:
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The commit (source and `pnpm-lock.yaml`) | Different code, different dependencies.                                                                                                                                                                                                                                                                                     |
 | **Build ID**                             | Set from the git commit SHA (`generateBuildId` in `next.config.ts`, `scripts/lib/build-id.mjs`): `KEYCRYPT_BUILD_ID` if set, else `GITHUB_SHA` or `VERCEL_GIT_COMMIT_SHA`, else `git rev-parse HEAD` (with `-dirty` when tracked files have uncommitted changes), else `unknown`. It appears in `/_next/static/<buildId>/`. |
-| **`NEXT_PUBLIC_APP_URL`**                | Inlined into the client code. A manifest only matches deployments built for the same URL.                                                                                                                                                                                                                                   |
 | **`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`** | Next.js derives server-action IDs, which appear in the client chunks, from this key. When it isn't set, Next.js picks a random key on every build, and about a fifth of the chunks differ between two builds of the same commit. With a fixed key, two clean builds were byte-identical in testing.                         |
 | Next.js, Node and pnpm versions          | Pinned by the lockfile and the workflows (Node 22, pnpm 11.9).                                                                                                                                                                                                                                                              |
 | `NODE_ENV`                               | Always `production` for `next build`.                                                                                                                                                                                                                                                                                       |
+
+`NEXT_PUBLIC_APP_URL` does **not** change `.next/static`: no client code reads it (builds for
+`https://a.example` and `https://b.example` gave identical manifests), and since 0.3.0 the server
+reads it at start-up rather than from the build (`src/lib/app-url.ts`), so one build works at any
+address.
 
 The actions key is a deployment setting, not something in this repository. Next.js also uses it
 to encrypt variables that inline server actions close over. KeyCrypt's server actions are all
 top-level `"use server"` modules with no closed-over values, but treat the key as a secret
 anyway: keep it in the hosting provider's settings and in the repository's Actions secrets.
 
-**Tested:** two clean `next build` runs on the same machine (macOS, arm64) with the same build ID,
-`NEXT_PUBLIC_APP_URL` and actions key gave identical manifests. **Not yet verified:** identical
+**Tested:** two clean `next build` runs on the same machine (macOS, arm64) with the same build ID
+and actions key gave identical manifests, with the same or different `NEXT_PUBLIC_APP_URL`. **Not yet verified:** identical
 output across operating systems, and that Vercel's build environment produces the same files as
 the GitHub Actions runner. Check the first release's manifest against the production deployment
 before relying on it.
@@ -66,13 +70,20 @@ every `v*.*.*` tag, after the GitHub Release is created. It builds with the prod
 hashes `.next/static` and uploads `build-manifest.sha256.json` to the release. It needs, set by
 hand:
 
-- the repository variable **`KEYCRYPT_PUBLIC_APP_URL`**: production's `NEXT_PUBLIC_APP_URL`;
 - the repository secret **`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`**: the same value as the production
   deployment's environment variable (a random 32-byte key, base64:
   `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`).
 
-Without both, the job fails instead of publishing a manifest that couldn't match. Production must
-then be deployed from the tagged commit with the same two values.
+Without it, the job fails instead of publishing a manifest that couldn't match. Production must
+then be deployed from the tagged commit with the same key.
+
+**The Docker image** (`ghcr.io/kanishksharma04/keycrypt`) can't use that key: anything in a
+public image is public, and a build stores its key in `.next/server/server-reference-manifest.json`.
+Each image build therefore has its own key, so an image's `/_next/static` hashes differ from the
+release manifest. To verify a container, hash the image's own files instead
+(`docker cp <container>:/app/.next/static ./static`, then `sha256sum`) or build the image yourself
+from the tag. Because the image's key is readable by anyone who pulls it, it protects nothing.
+That is fine for KeyCrypt, which has no inline server actions that close over values.
 
 ## Verifying a deployment
 
@@ -105,7 +116,6 @@ for their own instance):
 ```bash
 git checkout v0.3.0
 pnpm install --frozen-lockfile
-NEXT_PUBLIC_APP_URL=https://keycrypt.example \
 NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=<the deployment's key> \
 DATABASE_URL=postgresql://build:build@localhost:5432/build \
 AUTH_SECRET=build-time-placeholder-not-a-secret-0123456789 \

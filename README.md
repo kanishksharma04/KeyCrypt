@@ -315,14 +315,19 @@ Each release attaches `build-manifest.sha256.json`, the SHA-256 of every file se
 (the build ID is the git commit SHA). `pnpm verify:deployment <url> --manifest
 build-manifest.sha256.json` fetches a deployment's scripts and checks them against the manifest.
 This catches a server serving different code than the published build. It doesn't catch a
-compromised build pipeline. Builds are only identical with the same `NEXT_PUBLIC_APP_URL` and
-`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`. See [docs/verifying-builds.md](docs/verifying-builds.md).
+compromised build pipeline. Builds are only identical with the same
+`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, which production and the release workflow share (the Docker
+image has its own). See [docs/verifying-builds.md](docs/verifying-builds.md).
 
 ## Self-hosting with Docker
 
-The repository ships a `Dockerfile` (Next.js standalone server on Node 22, Debian slim, running
-as a non-root user) and a `docker-compose.yml` with PostgreSQL 16. At start-up the container
-runs `prisma migrate deploy`, then starts the server.
+Each release publishes a multi-arch image (`linux/amd64`, `linux/arm64`) to GitHub Container
+Registry: **`ghcr.io/kanishksharma04/keycrypt`**, tagged with the version (`0.3.0`, `0.3`) and
+`latest`, with build provenance and an SBOM attached
+(`.github/workflows/docker-publish.yml`). It's built from the repository's `Dockerfile`: a
+Next.js standalone server on Node 22, Debian slim, running as a non-root user. `docker-compose.yml`
+runs it with PostgreSQL 16. At start-up the container runs `prisma migrate deploy`, then starts
+the server.
 
 1. Create a `.env` file next to `docker-compose.yml`:
 
@@ -335,11 +340,17 @@ runs `prisma migrate deploy`, then starts the server.
    APP_PORT=3000              # optional, host port
    ```
 
-2. Build and start:
+2. Start it (this pulls the image):
 
    ```bash
-   docker compose up -d --build --wait
+   docker compose up -d --wait
    ```
+
+   To pin a version, set `KEYCRYPT_IMAGE=ghcr.io/kanishksharma04/keycrypt:0.3.0` in `.env`. To
+   build the image from your checkout instead, add `--build`. To check what you're running:
+   `docker buildx imagetools inspect ghcr.io/kanishksharma04/keycrypt:0.3.0 --format '{{ json .Provenance }}'`
+   shows the provenance (source repository, commit and workflow), and
+   `curl http://localhost:3000/.well-known/keycrypt-build.json` shows the build ID (the commit).
 
 3. Open `APP_URL` and create an account.
 
@@ -347,7 +358,8 @@ runs `prisma migrate deploy`, then starts the server.
 | ---------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AUTH_SECRET`                                                    | yes      | Signs sessions and re-auth cookies. `openssl rand -base64 32`                                                                                                                   |
 | `POSTGRES_PASSWORD`                                              | yes      | Password of the bundled Postgres; `DATABASE_URL` is built from it                                                                                                               |
-| `APP_URL`                                                        | no       | Public URL. Used for `AUTH_URL` and baked into the build as `NEXT_PUBLIC_APP_URL`, so **rebuild** (`--build`) after changing it                                                 |
+| `APP_URL`                                                        | no       | Public URL, used for `AUTH_URL` and `NEXT_PUBLIC_APP_URL` (passkeys, email links). Read at start-up, so the published image works at any address; restart after changing it     |
+| `KEYCRYPT_IMAGE`                                                 | no       | Image to run. Default `ghcr.io/kanishksharma04/keycrypt:latest`; pin a version for predictable upgrades                                                                         |
 | `TOTP_ENCRYPTION_KEY`                                            | no       | 32 random bytes, base64. Without it two-factor sign-in is unavailable. Changing it breaks existing 2FA codes (backup codes still work)                                          |
 | `OPERATOR_CONTACT`                                               | no       | Who runs this instance (email or `https://` URL), shown on `/privacy` and `/terms`. Without it they show a neutral placeholder                                                  |
 | `CRON_SECRET`                                                    | no       | Only if you call `/api/cron/prune-audit` from your own scheduler (`Authorization: Bearer <CRON_SECRET>`). Without it the app prunes the activity log itself, at most once a day |
@@ -369,8 +381,12 @@ Things to know:
 - **Backups**: the database lives in the `pgdata` volume. Back it up (`pg_dump`) and keep
   encrypted exports (Settings → Export). The operator can't decrypt vaults, so neither can a
   backup.
-- **Updating**: `git pull && docker compose up -d --build --wait`. New migrations are applied when
-  the container starts (`SKIP_MIGRATIONS=1` turns that off).
+- **Updating**: `docker compose pull && docker compose up -d --wait` (or, if you build from
+  source, `git pull && docker compose up -d --build --wait`). New migrations are applied when the
+  container starts (`SKIP_MIGRATIONS=1` turns that off). Take a backup first.
+- **Server-actions key**: each image build stores its own Next.js server-actions key in the
+  image, so it's readable by anyone who pulls it. KeyCrypt has no inline server actions that close
+  over values, so the key protects nothing here.
 - **Smoke test** a running instance: `DOCKER_APP_URL=http://localhost:3000 pnpm test:docker`
   (creates a throwaway account).
 

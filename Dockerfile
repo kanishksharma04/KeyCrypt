@@ -31,7 +31,8 @@ RUN pnpm install --frozen-lockfile
 
 # ── Build ────────────────────────────────────────────────────────────────────
 FROM base AS build
-# Inlined into the build by Next.js (NEXT_PUBLIC_*): the public URL of the app.
+# Build-time default only: the server reads NEXT_PUBLIC_APP_URL at start-up
+# (src/lib/app-url.ts), so the published image works at any address.
 ARG NEXT_PUBLIC_APP_URL=http://localhost:3000
 ENV NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
 # The build ID (docs/verifying-builds.md). .git isn't in the build context, so pass

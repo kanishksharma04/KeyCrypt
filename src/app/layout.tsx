@@ -5,6 +5,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/providers/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { ServiceWorkerRegistration } from "@/components/shared/service-worker";
+import { appUrl } from "@/lib/app-url";
 
 // Validate required env vars at startup (throws if misconfigured)
 import "@/lib/env";
@@ -40,7 +41,7 @@ export const metadata: Metadata = {
   },
   description:
     "Zero-knowledge encrypted password manager. Your secrets never leave your device unencrypted.",
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(appUrl()),
   openGraph: {
     title: "KeyCrypt",
     description:

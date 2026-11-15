@@ -1,0 +1,87 @@
+name: Docker image
+
+# On a version tag (v*.*.*), build the self-hosting image (Dockerfile) for
+# linux/amd64 and linux/arm64 and push it to GitHub Container Registry as
+# ghcr.io/<owner>/keycrypt:<version>, :<major>.<minor> and :latest, with build
+# provenance and an SBOM attached. The image's build ID is the tagged commit
+# (docs/verifying-builds.md). Every action is pinned to a commit SHA.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and push (amd64, arm64)
+    runs-on: ubuntu-latest
+    # arm64 is built under QEMU emulation, which is slow.
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      # Push to ghcr.io/<owner>/keycrypt.
+      packages: write
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Image name
+        id: image
+        env:
+          OWNER: ${{ github.repository_owner }}
+        # Registry names must be lower case.
+        run: echo "name=ghcr.io/${OWNER,,}/keycrypt" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.image.outputs.name }}
+          # :0.3.0, :0.3 and (for releases without a pre-release suffix) :latest.
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          flavor: |
+            latest=auto
+          labels: |
+            org.opencontainers.image.title=KeyCrypt
+            org.opencontainers.image.description=Zero-knowledge password manager (self-hosting image)
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.documentation=https://github.com/${{ github.repository }}#self-hosting-with-docker
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          # The tagged commit, so /.well-known/keycrypt-build.json names it.
+          build-args: |
+            KEYCRYPT_BUILD_ID=${{ github.sha }}
+          # SLSA provenance (how and from what it was built) and an SPDX SBOM,
+          # pushed as attestations next to the image.
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

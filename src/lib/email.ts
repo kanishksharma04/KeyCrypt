@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
+import { appUrl } from "@/lib/app-url";
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 const FROM = process.env.EMAIL_FROM ?? "KeyCrypt <noreply@keycrypt.app>";
 
 async function getTransport() {
@@ -30,7 +30,7 @@ async function send(to: string, subject: string, html: string) {
 }
 
 export async function sendVerificationEmail(email: string, token: string) {
-  const url = `${APP_URL}/auth/verify-email?email=${encodeURIComponent(email)}&token=${token}`;
+  const url = `${appUrl()}/auth/verify-email?email=${encodeURIComponent(email)}&token=${token}`;
   return send(
     email,
     "Verify your KeyCrypt email",
@@ -40,7 +40,7 @@ export async function sendVerificationEmail(email: string, token: string) {
 }
 
 export async function sendPasswordResetEmail(email: string, token: string) {
-  const url = `${APP_URL}/auth/reset-password?email=${encodeURIComponent(email)}&token=${token}`;
+  const url = `${appUrl()}/auth/reset-password?email=${encodeURIComponent(email)}&token=${token}`;
   return send(
     email,
     "Reset your KeyCrypt password",
