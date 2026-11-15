@@ -1,0 +1,332 @@
+# KeyCrypt security review pack
+
+This document is for an independent reviewer of KeyCrypt's cryptography and of the code that
+moves keys and ciphertext around. It is meant to be enough to start from: what to read, what
+must always be true, how keys and data flow, what is already known to be out of reach, and how to
+run every test. The [threat model](threat-model.md) is the longer reference; this pack points into
+it rather than repeating it.
+
+KeyCrypt has **not** had an independent audit yet. Findings go through
+[SECURITY.md](../SECURITY.md) (GitHub private vulnerability reporting).
+
+## Contents
+
+1. [Scope](#1-scope)
+2. [Getting started](#2-getting-started)
+3. [Invariants](#3-invariants)
+4. [Key hierarchy](#4-key-hierarchy)
+5. [Data flows](#5-data-flows)
+6. [Formats and test vectors](#6-formats-and-test-vectors)
+7. [Server, extension API and CSP](#7-server-extension-api-and-csp)
+8. [Known limitations](#8-known-limitations)
+9. [Suggested questions](#9-suggested-questions)
+
+## 1. Scope
+
+| Area              | Files                                                                                                                                                                                      | Why it matters                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Crypto primitives | `src/lib/crypto/*` (public API: `index.ts`)                                                                                                                                                | Every key derivation, wrap, encryption and AAD lives here. Nothing else may implement crypto.        |
+| Browser flows     | `src/features/vault/vault-crypto.ts` (setup, unlock, v1→v2 upgrade, recovery), `change-master-password.ts`, `passkey-unlock.ts`, `sharing.ts`                                              | Where keys are derived, unwrapped and re-wrapped, and where extractable copies briefly exist.        |
+| Payload modules   | `src/features/vault/item-payload.ts` (`sealItem`/`openItem`), `folder-payload.ts` (`sealFolderName`), `src/features/vault/import/seal.ts`                                                  | The plaintext envelopes and which AAD each ciphertext is bound to.                                   |
+| Key in memory     | `src/lib/crypto/vault-key.ts`, `src/providers/vault-lock-provider.tsx`, `src/lib/vault-lock.ts`                                                                                            | Non-extractable vault key, auto-lock.                                                                |
+| Server actions    | `src/server/*.ts` (`"use server"`), schemas in `src/schemas/server.ts` and `src/schemas/auth.ts`                                                                                           | Must accept and return ciphertext only, scope every query by the session user, validate every input. |
+| Auth              | `src/lib/auth.ts`, `auth.config.ts`, `authorize-credentials.ts`, `authorize-passkey.ts`, `webauthn.ts`, `two-factor.ts`, `reauth.ts`, `session-version.ts`, `password.ts`, `rate-limit.ts` | Protects the account (not the vault). A bypass gives ciphertext and metadata, not plaintext.         |
+| Extension API     | `src/app/api/ext/items/route.ts`, `src/app/api/ext/vault-meta/route.ts`, `extension/src/*`                                                                                                 | Same crypto (`keycrypt/crypto` = `src/lib/crypto/index.ts`), session cookie, CSRF checks.            |
+| Headers and CSP   | `src/proxy.ts` (`buildCsp`), `next.config.ts`                                                                                                                                              | The main defence against injected script is the CSP; see [§7](#csp).                                 |
+| Offline copy      | `src/features/vault/offline-cache.ts`, `public/sw.js`                                                                                                                                      | Encrypted vault persisted in IndexedDB.                                                              |
+
+Out of scope for a crypto review, but listed in the threat model: hosting, the database, email
+delivery, and the browser itself.
+
+## 2. Getting started
+
+Requirements: Node 22 or newer, pnpm 11, PostgreSQL 16 (or Docker for the bundled test database).
+
+```bash
+git clone https://github.com/kanishksharma04/KeyCrypt.git && cd KeyCrypt
+pnpm install
+cp .env.example .env          # set DATABASE_URL, AUTH_SECRET, NEXT_PUBLIC_APP_URL
+```
+
+The test database for integration and end-to-end tests:
+
+```bash
+docker compose -f docker-compose.test.yml up -d --wait
+export DATABASE_URL_TEST=postgresql://keycrypt:keycrypt@localhost:54329/keycrypt_test
+```
+
+Every test suite:
+
+| Command                                          | What it runs                                                                                                                                                                                | Needs               |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `pnpm test`                                      | Vitest unit tests: crypto, payload modules, dialogs (jsdom), import/export, scripts. Includes the [test vectors](#6-formats-and-test-vectors) (`src/lib/crypto/__tests__/vectors.test.ts`). | nothing             |
+| `pnpm test:coverage`                             | The same with coverage thresholds (stricter for `src/lib/crypto`).                                                                                                                          | nothing             |
+| `pnpm test:integration`                          | Server actions against a real Postgres: IDOR, validation, re-auth, rate limits, audit events.                                                                                               | `DATABASE_URL_TEST` |
+| `pnpm test:e2e`                                  | Playwright against a production build: sign-up to unlock, item types, sharing, passkeys (virtual authenticator), offline copy, security headers.                                            | `DATABASE_URL_TEST` |
+| `pnpm test:extension`                            | The browser extension (Chromium) against a production build.                                                                                                                                | `DATABASE_URL_TEST` |
+| `pnpm test:docker`                               | The Docker image end to end.                                                                                                                                                                | Docker              |
+| `node scripts/generate-test-vectors.mjs --check` | Checks that `docs/test-vectors.json` is what the reference implementation produces.                                                                                                         | nothing             |
+| `pnpm typecheck`, `pnpm lint`                    | TypeScript (`strict`, `noUncheckedIndexedAccess`) and ESLint.                                                                                                                               | nothing             |
+
+`pnpm dev` runs the app on <http://localhost:3000>. In development, rate limits are off and the
+CSP allows `'unsafe-eval'` (for hot reload); production builds don't.
+
+## 3. Invariants
+
+These must hold everywhere. A counterexample to any of them is a finding.
+
+**Zero knowledge (from CLAUDE.md's hard rules and the threat model)**
+
+1. The **master password**, the **vault key**, the **recovery key**, a passkey's **PRF output** and
+   any **decrypted** item, folder name or shared item never leave the browser (or the extension).
+   Server actions and API routes accept and return ciphertext, wrapped keys and public keys only.
+2. All cryptography is in `src/lib/crypto` and is imported only through `index.ts`.
+3. Randomness comes from `crypto.getRandomValues` (browser) or Node's `randomBytes` (server),
+   never `Math.random`.
+4. Every AES-GCM encryption uses a **fresh random 96-bit IV**. There is no deterministic
+   encryption anywhere in the app (the vectors fix IVs only to make outputs reproducible).
+5. In memory, the vault key is always a **non-extractable** `CryptoKey`. An extractable copy
+   exists only briefly, to re-wrap it (master-password change, recovery key, passkey
+   enrolment, v1→v2 upgrade), and is never stored.
+
+**Binding (AAD)**
+
+6. Every item ciphertext is bound to `kc:v2|<userId>|<itemId>|<type>`, every folder name to
+   `kc:v2-folder|<userId>|<folderId>`, and every share (ciphertext and wrapped item key) to
+   `kc:v2-share|<shareId>|<ownerId>|<recipientId>|<type>`. The sharing private key is bound to
+   `kc:v2-sharing-key|<userId>`. Ids are generated in the browser before encryption, so a server
+   can't choose them after the fact, and AAD components may not contain `|`.
+7. Each KEK has its own domain-separated derivation: Argon2id for the master password;
+   HKDF-SHA-256 with distinct salts and info labels for the recovery key (`keycrypt:recovery…`),
+   passkey PRF (`keycrypt:prf…`) and sharing (`keycrypt:share…`). KEKs can only wrap and unwrap
+   keys (`wrapKey`/`unwrapKey`), never encrypt data.
+
+**Untrusted server input**
+
+8. The browser bounds-checks every KDF parameter it receives (`parseKdfConfig`, `KDF_LIMITS`)
+   before deriving, for vaults and for export files.
+9. A ciphertext that fails authentication is never shown as data. Rows that fail to decrypt
+   appear as "Unreadable item" with an empty secret.
+10. SSH fingerprints and card brands are computed in the browser, never trusted from a file.
+
+**Server**
+
+11. Every server action calls `auth()`, returns early without a session, `safeParse`s its input
+    first and answers `{ error: "Invalid input" }` without echoing it.
+12. Every Prisma query is scoped by the session user (`userId`, or `ownerId`/`recipientId` for
+    shares) in its `where`, including updates and deletes, so an id from another user matches
+    nothing.
+13. Destructive actions need a recent account-password confirmation (`requireRecentReauth`).
+14. Nothing secret is logged, toasted or written to the audit log.
+
+## 4. Key hierarchy
+
+```
+                       master password                     (never leaves the browser)
+                              │
+              Argon2id(salt 16 B, 64 MiB, t=3, p=1, 32 B)   src/lib/crypto/kdf.ts
+                              ▼
+                        master KEK ───────AES-GCM wrap────┐
+                                                          │
+ recovery key (128 bit, base32) ─HKDF-SHA-256─► recovery KEK ─AES-GCM wrap─┤
+   salt "keycrypt:recovery:v1", info "keycrypt:recovery-kek:v1|<userId>"      │
+                                                                          │   ┌───────────────────────┐
+ passkey PRF output (32 B) ─HKDF-SHA-256─► PRF KEK ──AES-GCM wrap────────┼──►│ vault key (random,     │
+   salt "keycrypt:prf:v1",                                                │   │ AES-256-GCM, 32 B)    │
+   info "keycrypt:prf-kek:v1|<userId>|<credentialId>"                     │   └──────────┬────────────┘
+                                                                          │              │ encrypts
+   (each wrap: fresh 12-byte IV, no AAD; stored as wrappedKey + iv)       │              ▼
+                                                                              items, folder names,
+                                                                              verification blob,
+                                                                              sharing private key
+
+ sharing (owner → recipient):
+   item key (random, per share) ── encrypts ──► { name, secret }               AAD kc:v2-share|…
+   ECDH P-256(ephemeral private, recipient public) ─HKDF-SHA-256─► share KEK ─AES-GCM wrap─► item key
+     salt "keycrypt:share:v1", info "keycrypt:share-kek:v1|<shareId>|<recipientId>|<ephemeral SPKI>|<recipient SPKI>"
+
+ export file:   export password ─Argon2id(fresh salt)─► export key ─AES-GCM─► JSON(payload)
+ crypto v1 (read only, upgraded on unlock): vault key = PBKDF2-SHA-256(master password, salt, 600 000)
+```
+
+Changing the master password re-wraps the same vault key (items are not re-encrypted). Using the
+recovery key sets a new master password the same way. Account sign-in (Argon2id hash on the
+server, optional TOTP, passkeys) is separate from all of this; see
+[ADR 0001](adr/0001-account-and-master-password.md) for why there are two passwords.
+
+## 5. Data flows
+
+### Vault setup
+
+```
+Browser                                                       Server (VaultMeta)
+─────────────────────────────────────────────────────────    ─────────────────────────────
+salt = random 16 B
+KEK  = Argon2id(master, salt)
+vaultKey = random AES-256 (extractable, this flow only)
+wrapped  = AES-GCM(KEK, iv1, vaultKey)
+recovery = random 16 B → KEK_r = HKDF(recovery, user id)
+wrapped_r = AES-GCM(KEK_r, iv2, vaultKey)
+verifier  = AES-GCM(vaultKey, iv3, "keycrypt:vault-key-valid:v1")
+                               ── setupVaultAction ──►       salt, kdf params, wrapped, iv1,
+                                  (after account-password     wrapped_r, iv2, verifier, iv3
+                                   confirmation)
+recovery key shown once (grouped base32); vault key kept as a non-extractable copy
+```
+
+### Unlock
+
+```
+getVaultMetaAction ──► salt, kdf params, wrapped key, verifier (ciphertext only)
+browser: parseKdfConfig (bounds) → KEK = Argon2id → unwrap → non-extractable vault key
+         → decrypt verifier; wrong password = AES-GCM failure, nothing compared on the server
+crypto v1 rows: PBKDF2 key, then upgradeVaultAction re-encrypts every item under a new random
+vault key (after an account-password confirmation)
+```
+
+### Saving and reading an item
+
+```
+browser: id = UUID v4 (before encryption)
+         ciphertext = AES-GCM(vaultKey, fresh iv, JSON({ name, secret }), AAD kc:v2|user|id|type)
+createVaultItemAction({ id, type, ciphertext, iv }) ── server checks id format, uniqueness,
+                                                       item cap, session; stores type in plain text
+reading: rows (ciphertext, iv, type, favourite, folder id, timestamps) → openItem with the same AAD
+```
+
+### Sharing
+
+```
+recipient (once): ECDH P-256 key pair; privateKey PKCS#8 → AES-GCM(vaultKey, AAD kc:v2-sharing-key|id)
+                  createSharingKeyPairAction(public SPKI, wrapped private) — never replaced
+owner: lookupShareRecipientAction(email) → recipient id + public SPKI (opted-in accounts only,
+       20 lookups/hour); owner compares the fingerprint (SHA-256 of SPKI) out of band
+       sealShare: item key, ephemeral ECDH, HKDF, two AES-GCM operations (see §4)
+       shareItemAction(shareId, itemId, recipientId, type, ciphertext, iv, ephemeral SPKI,
+                       wrapped key, wrap iv) — owner's own live item; replaces an earlier copy
+recipient: listSharedWithMeAction → unwrap private key with the vault key → openShare
+```
+
+### Export and import
+
+```
+export: decrypt everything in the browser → payload → Argon2id(export password, fresh salt)
+        → AES-GCM → keycrypt-export v2 file (self-describing header); the server only records
+        that an export happened (and its format)
+import: parse in the browser → validate → seal each item with a fresh id and AAD → batches
+        of ciphertext to createVaultItemsBatchAction
+```
+
+### Extension
+
+```
+extension popup ─master password─► background worker (in memory only, up to 60 min)
+GET  /api/ext/vault-meta   (session cookie) → unlock metadata, ciphertext only
+GET  /api/ext/items        (session cookie) → item ciphertext rows
+POST /api/ext/items        (session cookie, JSON only, refuses web-page origins) → new login,
+                            sealed in the extension
+```
+
+## 6. Formats and test vectors
+
+[`docs/test-vectors.json`](test-vectors.json) fixes every input (password, salt, keys, IVs, ids)
+and gives the expected output of each construction:
+
+| Vector              | Construction                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------ |
+| `masterPasswordKek` | Argon2id(64 MiB, t=3, p=1, 32 B) → KEK; AES-GCM wrap of the vault key, no AAD                          |
+| `verificationBlob`  | AES-GCM of `JSON.stringify("keycrypt:vault-key-valid:v1")` under the vault key, no AAD                 |
+| `item`              | AAD string; AES-GCM of `JSON.stringify({ name, secret })`                                              |
+| `folder`            | AAD string; AES-GCM of `JSON.stringify({ name })`                                                      |
+| `recoveryKey`       | base32 text in groups of four; HKDF-SHA-256 KEK; AES-GCM wrap                                          |
+| `passkeyPrf`        | PRF input = SHA-256(label); HKDF-SHA-256 KEK from the PRF output; AES-GCM wrap                         |
+| `exportV2`          | Argon2id key from the export password; the complete `keycrypt-export` v2 file                          |
+| `sharing`           | ECDH shared secret, HKDF info string, KEK, AAD, ciphertext and wrapped item key, recipient fingerprint |
+
+Encodings: hex for raw bytes, standard base64 with padding for everything KeyCrypt stores, UTF-8
+for strings. AES-GCM outputs are `ciphertext || 16-byte tag`. JSON plaintexts are given as the
+exact strings that were encrypted (`plaintextJson`), so a reimplementation doesn't depend on key
+order.
+
+The vectors come from [`scripts/lib/test-vectors.mjs`](../scripts/lib/test-vectors.mjs), a
+reference implementation that imports nothing from `src/` (Web Crypto and hash-wasm only).
+[`src/lib/crypto/__tests__/vectors.test.ts`](../src/lib/crypto/__tests__/vectors.test.ts) checks
+that the reference still produces the file exactly, and that the app's own code opens every
+vector: it unwraps the vault key from the master password, recovery key and PRF output, decrypts
+the item, folder and export, checks the AAD strings and opens the share. Regenerate with
+`node scripts/generate-test-vectors.mjs`; a change to the file means a format change, which
+would break existing vaults.
+
+Other fixed-vector tests: SSH fingerprints against `ssh-keygen`
+(`src/lib/crypto/__tests__/ssh.test.ts`), TOTP against RFC 6238 (`totp.test.ts`), the
+breached-password k-anonymity request (`breach.test.ts`).
+
+## 7. Server, extension API and CSP
+
+**Server actions** (`src/server/*.ts`): every file starts with `"use server"`. Inputs are parsed
+with the Zod schemas in `src/schemas/server.ts` before anything else; ciphertext fields are
+checked as base64 with length limits (IVs exactly 16 characters, wrapped 256-bit keys exactly 64,
+P-256 SPKI exactly 124, and the server also checks the point is on the curve). Integration tests
+(`src/server/__tests__/*.integration.test.ts`) cover cross-user access for every action family.
+
+**Extension API** (`src/app/api/ext/*`): the session cookie authenticates; `POST` accepts only
+`application/json`, refuses requests whose `Origin` is a web page (CSRF), accepts logins only and
+enforces the item cap. The extension's own handling of the key is described in the threat model
+("Browser extension").
+
+<a id="csp"></a>**CSP** (`src/proxy.ts`, `buildCsp`), set on every response with a fresh nonce:
+
+```
+default-src 'self'
+script-src 'self' 'nonce-<random>' 'wasm-unsafe-eval'     ('unsafe-eval' in development only)
+style-src 'self' 'unsafe-inline'                          (Tailwind's injected <style>)
+img-src 'self' data:;  font-src 'self'
+connect-src 'self' https://api.pwnedpasswords.com         (opt-in breach check only)
+worker-src 'self';  manifest-src 'self';  object-src 'none'
+base-uri 'self';  form-action 'self';  frame-ancestors 'none'
+```
+
+`src/proxy.ts` also sets HSTS in production; `next.config.ts` adds `X-Frame-Options: DENY`,
+`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and a
+`Permissions-Policy`. `e2e/security-headers.spec.ts` asserts the CSP (nonce present, no
+`'unsafe-inline'` or `'unsafe-eval'` in `script-src`, `connect-src` exactly as above) and HSTS
+against a production build. `'wasm-unsafe-eval'` allows WebAssembly compilation (Argon2id) only,
+not `eval()`.
+
+## 8. Known limitations
+
+Accepted and documented in the threat model's
+[Attacks not covered](threat-model.md#attacks-not-covered); not findings on their own:
+
+- **Malicious JavaScript from the server** (or the build pipeline or a dependency) can read
+  everything the next time a user unlocks. Reproducible builds and published hashes can narrow
+  this but can't remove it.
+- **Rollback, withholding and metadata changes**: the AAD has no version and there is no
+  authenticated list of a vault's items, so a malicious server can serve an older ciphertext of
+  the same item, hide items, or change favourites, folders, Trash state and timestamps.
+- **Shared items**: the server chooses which public key it returns for an email; only an
+  out-of-band fingerprint comparison rules out substitution. Revoking can't take back what the
+  recipient already saw.
+- **Metadata**: item types, counts, sizes, timestamps, folder membership, who shares with whom
+  and the activity log (IP, browser) are visible to the server.
+- **Compromised device, phishing, weak master passwords, side channels in the browser.**
+- **The account password reaches the server** (TLS) at sign-in and is stored as an Argon2id hash;
+  it is a different secret from the master password, which the setup form enforces only for exact
+  equality.
+
+## 9. Suggested questions
+
+- Is any key, PRF output or plaintext reachable from a server action argument, a log line, the
+  audit log, an error message, IndexedDB or the service-worker cache?
+- Can a server response make the browser accept data it shouldn't: a ciphertext from another row,
+  user or type; out-of-range KDF parameters; a substituted wrapped key that unwraps to a
+  different key; a share that opens under the wrong context?
+- Are the HKDF salt/info labels and AAD prefixes really disjoint across uses?
+- Does every server action scope every query by the session user, including the transactions in
+  `vault-unlock-key-actions.ts` and `sharing-actions.ts`?
+- Are the extractable vault-key copies (`unwrapVaultKey(..., { extractable: true })`) always
+  short-lived and never stored?
+- Is the CSP enough to stop script injection given the app's markup, and is `'unsafe-inline'`
+  in `style-src` exploitable?
+- Does the v1→v2 upgrade, the master-password change or the recovery flow ever leave a vault with
+  a wrapped key that no longer matches its items?

@@ -5,6 +5,14 @@ server stores only ciphertext. We take reports about anything that weakens that 
 [`docs/threat-model.md`](docs/threat-model.md) describes what KeyCrypt protects, against whom, and
 where its limits are.
 
+## Reviewing KeyCrypt
+
+If you want to review KeyCrypt's cryptography, start with the
+[security review pack](docs/security-review.md): scope, invariants, key hierarchy, data flows,
+known limitations, how to run every test suite, and [test vectors](docs/test-vectors.json) for
+each construction (key derivation, key wrapping, item encryption with AAD, the recovery key,
+passkey unlock, the encrypted export and sharing). KeyCrypt hasn't had an independent audit yet.
+
 ## Supported versions
 
 KeyCrypt publishes versioned releases ([GitHub Releases](https://github.com/kanishksharma04/KeyCrypt/releases),

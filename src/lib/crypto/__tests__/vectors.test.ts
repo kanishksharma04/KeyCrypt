@@ -1,0 +1,148 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  decryptExport,
+  decryptItem,
+  deriveKek,
+  derivePrfKek,
+  deriveRecoveryKek,
+  folderAad,
+  formatRecoveryKey,
+  fromBase64,
+  itemAad,
+  openShare,
+  parseKdfConfig,
+  parseRecoveryKey,
+  shareAad,
+  sharingKeyFingerprint,
+  unwrapVaultKey,
+  vaultUnlockPrfInput,
+  verifyVaultKey,
+} from "../index";
+import { computeTestVectors } from "../../../../scripts/lib/test-vectors.mjs";
+
+// The published test vectors (docs/test-vectors.json) against the app's own
+// implementation. The vectors come from an independent reference
+// implementation (scripts/lib/test-vectors.mjs, Web Crypto + hash-wasm only),
+// so these tests pin the formats: a change that breaks them breaks every
+// existing vault, export or share.
+
+const V = JSON.parse(
+  readFileSync(resolve(__dirname, "../../../../docs/test-vectors.json"), "utf8")
+) as Awaited<ReturnType<typeof computeTestVectors>>;
+
+const hex = (s: string) => new Uint8Array(s.match(/../g)!.map((h) => parseInt(h, 16)));
+const toHex = (b: ArrayBuffer) =>
+  Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
+
+/** The vault key as a CryptoKey the app would hold (non-extractable, encrypt/decrypt). */
+const vaultKey = () =>
+  crypto.subtle.importKey("raw", hex(V.vaultKeyHex), "AES-GCM", false, ["encrypt", "decrypt"]);
+
+/** Unwrap with the app's code and return the raw vault key bytes. */
+async function unwrapToHex(wrappedKey: string, iv: string, kek: CryptoKey) {
+  const key = await unwrapVaultKey({ wrappedKey, iv }, kek, { extractable: true });
+  return toHex(await crypto.subtle.exportKey("raw", key));
+}
+
+describe("docs/test-vectors.json", () => {
+  it("is exactly what the reference implementation produces", async () => {
+    expect(await computeTestVectors()).toEqual(V);
+  });
+});
+
+describe("the app's implementation matches the vectors", () => {
+  it("master password → Argon2id KEK → unwraps the vault key; the verifier checks out", async () => {
+    const v = V.masterPasswordKek;
+    const config = parseKdfConfig(v.kdf, v.kdfParams);
+    const kek = await deriveKek(v.masterPassword, fromBase64(v.saltBase64), config);
+    expect(await unwrapToHex(v.wrappedVaultKeyBase64, v.wrapIvBase64, kek)).toBe(V.vaultKeyHex);
+
+    const blob = {
+      ciphertext: V.verificationBlob.ciphertextBase64,
+      iv: V.verificationBlob.ivBase64,
+    };
+    expect(await verifyVaultKey(await vaultKey(), blob)).toBe(true);
+  });
+
+  it("item: AAD string and AES-256-GCM of { name, secret }", async () => {
+    const v = V.item;
+    expect(itemAad({ userId: V.userId, itemId: v.id, type: v.type })).toBe(v.aad);
+    const opened = await decryptItem(
+      await vaultKey(),
+      { ciphertext: v.ciphertextBase64, iv: v.ivBase64 },
+      v.aad
+    );
+    expect(opened).toEqual(JSON.parse(v.plaintextJson));
+    expect(opened).toEqual({ name: v.name, secret: v.secret });
+    // Any other row (AAD) fails.
+    await expect(
+      decryptItem(await vaultKey(), { ciphertext: v.ciphertextBase64, iv: v.ivBase64 }, `${v.aad}x`)
+    ).rejects.toThrow();
+  });
+
+  it("folder: AAD string and AES-256-GCM of { name }", async () => {
+    const v = V.folder;
+    expect(folderAad({ userId: V.userId, folderId: v.id })).toBe(v.aad);
+    expect(
+      await decryptItem(await vaultKey(), { ciphertext: v.ciphertextBase64, iv: v.ivBase64 }, v.aad)
+    ).toEqual({ name: v.name });
+  });
+
+  it("recovery key: base32 text, HKDF KEK, second wrapped copy", async () => {
+    const v = V.recoveryKey;
+    expect(formatRecoveryKey(hex(v.keyHex))).toBe(v.text);
+    expect(toHex(parseRecoveryKey(v.text.toLowerCase()).buffer)).toBe(v.keyHex);
+    const kek = await deriveRecoveryKek(parseRecoveryKey(v.text), V.userId);
+    expect(await unwrapToHex(v.wrappedVaultKeyBase64, v.ivBase64, kek)).toBe(V.vaultKeyHex);
+  });
+
+  it("passkey PRF: fixed PRF input, HKDF KEK, wrapped copy", async () => {
+    const v = V.passkeyPrf;
+    expect(toHex((await vaultUnlockPrfInput()).buffer as ArrayBuffer)).toBe(v.prfInputHex);
+    const kek = await derivePrfKek(hex(v.prfOutputHex), V.userId, v.credentialId);
+    expect(await unwrapToHex(v.wrappedVaultKeyBase64, v.ivBase64, kek)).toBe(V.vaultKeyHex);
+  });
+
+  it("encrypted export v2 decrypts with its export password", async () => {
+    const v = V.exportV2;
+    expect(await decryptExport(v.file, v.exportPassword)).toEqual(JSON.parse(v.plaintextJson));
+    await expect(decryptExport(v.file, `${v.exportPassword}!`)).rejects.toThrow();
+  });
+
+  it("sharing: AAD, fingerprint, and the recipient opens the share", async () => {
+    const v = V.sharing;
+    const ctx = {
+      shareId: v.shareId,
+      ownerId: v.ownerId,
+      recipientId: v.recipientId,
+      type: v.type,
+    };
+    expect(shareAad(ctx)).toBe(v.aad);
+    expect(await sharingKeyFingerprint(v.recipientPublicKeySpkiBase64)).toBe(
+      v.recipientFingerprint
+    );
+
+    const recipientPrivate = await crypto.subtle.importKey(
+      "jwk",
+      v.recipientPrivateJwk,
+      { name: "ECDH", namedCurve: "P-256" },
+      false,
+      ["deriveBits"]
+    );
+    const opened = await openShare(
+      {
+        ciphertext: v.ciphertextBase64,
+        iv: v.ivBase64,
+        ephemeralPublicKey: v.ephemeralPublicKeySpkiBase64,
+        wrappedKey: v.wrappedKeyBase64,
+        wrapIv: v.wrapIvBase64,
+      },
+      recipientPrivate,
+      v.recipientPublicKeySpkiBase64,
+      ctx
+    );
+    expect(opened).toEqual(JSON.parse(v.plaintextJson));
+  });
+});
