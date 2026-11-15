@@ -53,3 +53,6 @@ next-env.d.ts
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# Build verification (scripts/build-manifest.mjs)
+build-manifest.sha256.json

@@ -34,6 +34,10 @@ FROM base AS build
 # Inlined into the build by Next.js (NEXT_PUBLIC_*): the public URL of the app.
 ARG NEXT_PUBLIC_APP_URL=http://localhost:3000
 ENV NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
+# The build ID (docs/verifying-builds.md). .git isn't in the build context, so pass
+# the commit SHA: --build-arg KEYCRYPT_BUILD_ID=$(git rev-parse HEAD). Empty = "unknown".
+ARG KEYCRYPT_BUILD_ID=
+ENV KEYCRYPT_BUILD_ID=${KEYCRYPT_BUILD_ID}
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # src/lib/env.ts validates these at build time; nothing connects to the database

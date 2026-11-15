@@ -17,6 +17,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit && pnpm --filter @keycrypt/extension typecheck",
+    "build:manifest": "node scripts/build-manifest.mjs",
+    "verify:deployment": "node scripts/verify-deployment.mjs",
     "ext:build": "pnpm --filter @keycrypt/extension build",
     "ext:package": "pnpm --filter @keycrypt/extension package",
     "db:generate": "prisma generate",

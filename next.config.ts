@@ -1,7 +1,15 @@
 import type { NextConfig } from "next";
+import { resolveBuildId } from "./scripts/lib/build-id.mjs";
+
+// The build ID is the git commit SHA (docs/verifying-builds.md), so two builds of
+// the same commit with the same NEXT_PUBLIC_APP_URL produce the same files.
+const buildId = resolveBuildId();
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  generateBuildId: async () => buildId,
+  // Served by /.well-known/keycrypt-build.json, so a deployment says what it was built from.
+  env: { KEYCRYPT_BUILD_ID: buildId },
   // Self-contained server in .next/standalone (with only the node_modules it
   // needs) for the Docker image; see Dockerfile.
   output: "standalone",

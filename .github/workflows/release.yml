@@ -116,3 +116,62 @@ jobs:
             --verify-tag \
             --title "KeyCrypt $TAG" \
             --notes-file "$RUNNER_TEMP/notes.md"
+
+  build-manifest:
+    name: Attach the build manifest
+    # SHA-256 of every file in .next/static, so anyone can check that a deployment
+    # serves this release's code (docs/verifying-builds.md).
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # Upload the manifest to the release.
+      contents: write
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 11.9.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The output depends on these two values, so they must be the production
+      # deployment's. Without them the manifest couldn't match, so don't publish one.
+      - name: Check the build settings
+        env:
+          APP_URL: ${{ vars.KEYCRYPT_PUBLIC_APP_URL }}
+          ACTIONS_KEY: ${{ secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$ACTIONS_KEY" ]; then
+            echo "::error::Set the KEYCRYPT_PUBLIC_APP_URL variable and the NEXT_SERVER_ACTIONS_ENCRYPTION_KEY secret (the production values) to publish a build manifest. See docs/verifying-builds.md."
+            exit 1
+          fi
+
+      - name: Build
+        env:
+          NEXT_PUBLIC_APP_URL: ${{ vars.KEYCRYPT_PUBLIC_APP_URL }}
+          NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${{ secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY }}
+          # Validated at build time only; nothing connects during the build.
+          DATABASE_URL: postgresql://build:build@localhost:5432/build
+          AUTH_SECRET: build-time-placeholder-not-a-secret-0123456789
+        run: pnpm build
+
+      - name: Hash .next/static
+        run: node scripts/build-manifest.mjs
+
+      - name: Attach build-manifest.sha256.json to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" build-manifest.sha256.json --repo "$GITHUB_REPOSITORY" --clobber

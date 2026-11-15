@@ -299,7 +299,7 @@ Accepted and documented in the threat model's
 [Attacks not covered](threat-model.md#attacks-not-covered); not findings on their own:
 
 - **Malicious JavaScript from the server** (or the build pipeline or a dependency) can read
-  everything the next time a user unlocks. Reproducible builds and published hashes can narrow
+  everything the next time a user unlocks. [Published build hashes](verifying-builds.md) narrow
   this but can't remove it.
 - **Rollback, withholding and metadata changes**: the AAD has no version and there is no
   authenticated list of a vault's items, so a malicious server can serve an older ciphertext of

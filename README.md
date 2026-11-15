@@ -238,6 +238,8 @@ pnpm dev          # Start development server (Turbopack)
 pnpm build        # Production build
 pnpm start        # Start production server
 pnpm check:env    # List missing or malformed production settings (names only)
+pnpm build:manifest              # After pnpm build: SHA-256 of .next/static → build-manifest.sha256.json
+pnpm verify:deployment <url>     # Compare a deployment's scripts with a build manifest (docs/verifying-builds.md)
 pnpm typecheck    # TypeScript type check
 pnpm lint         # ESLint
 pnpm test         # Vitest unit tests (no database)
@@ -305,6 +307,16 @@ auto-verified, and rate limits are switched off with `E2E=1` + `E2E_DISABLE_RATE
 Never set those two variables in a real deployment.
 
 ---
+
+## Verifying builds
+
+Each release attaches `build-manifest.sha256.json`, the SHA-256 of every file served from
+`/_next/static`, and each deployment reports its build at `/.well-known/keycrypt-build.json`
+(the build ID is the git commit SHA). `pnpm verify:deployment <url> --manifest
+build-manifest.sha256.json` fetches a deployment's scripts and checks them against the manifest.
+This catches a server serving different code than the published build. It doesn't catch a
+compromised build pipeline. Builds are only identical with the same `NEXT_PUBLIC_APP_URL` and
+`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`. See [docs/verifying-builds.md](docs/verifying-builds.md).
 
 ## Self-hosting with Docker
 

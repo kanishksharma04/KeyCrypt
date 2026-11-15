@@ -319,7 +319,10 @@ browser.
   records the master password or decrypted items the next time a user unlocks. Every web-based
   password manager has this limit. Self-hosting, reviewing changes, a committed lockfile with
   pinned versions, and an allow-list for dependency install scripts (`pnpm-workspace.yaml`)
-  reduce the risk; they don't remove it.
+  reduce the risk; they don't remove it. Each release publishes SHA-256 hashes of the served
+  scripts, so anyone can check that a deployment serves the published build
+  ([verifying builds](verifying-builds.md)); that catches a server serving different code, not a
+  compromised build pipeline, and only for the responses the checker receives.
 - **A compromised device.** Malware, keyloggers, malicious browser extensions or someone with
   access to an unlocked browser can read the master password or decrypted data. KeyCrypt can't
   protect secrets on a device the attacker controls.
