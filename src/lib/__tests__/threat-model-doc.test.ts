@@ -72,14 +72,54 @@ describe("docs/threat-model.md matches the code", () => {
 describe("public/.well-known/security.txt (RFC 9116)", () => {
   const field = (name: string) => securityTxt.match(new RegExp(`^${name}: (.+)$`, "m"))?.[1];
 
-  it("has a Contact, a future Expires within a year or so, and a Policy", () => {
+  // When this file was last published; Expires must stay under a year after it.
+  const PUBLISHED = new Date("2026-11-15T00:00:00.000Z");
+  const KNOWN_FIELDS = new Set([
+    "Acknowledgments",
+    "Canonical",
+    "Contact",
+    "Encryption",
+    "Expires",
+    "Hiring",
+    "Policy",
+    "Preferred-Languages",
+    "CSAF",
+  ]);
+
+  it("has a Contact, Acknowledgments and a Policy", () => {
     expect(field("Contact")).toBe(
       "https://github.com/kanishksharma04/KeyCrypt/security/advisories/new"
     );
     expect(field("Policy")).toMatch(/\/SECURITY\.md$/);
-    const expires = new Date(field("Expires") ?? "");
-    expect(Number.isNaN(expires.getTime())).toBe(false);
-    // RFC 9116 recommends less than a year ahead of publication.
-    expect(expires.toISOString()).toBe("2027-11-03T00:00:00.000Z");
+    expect(field("Acknowledgments")).toMatch(/^https:\/\/.+\/docs\/security-acknowledgments\.md$/);
+  });
+
+  it("is valid under RFC 9116: known fields, one Expires under a year ahead, https URIs", () => {
+    const lines = securityTxt.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#"));
+    const fields = lines.map((line) => {
+      const match = /^([A-Za-z-]+): (\S.*)$/.exec(line);
+      expect(match, `"${line}" is "Field: value"`).not.toBeNull();
+      return { name: match![1]!, value: match![2]! };
+    });
+    for (const { name } of fields) expect(KNOWN_FIELDS.has(name), name).toBe(true);
+
+    // Contact is required (at least once); Expires exactly once (§2.5.3, §2.5.5).
+    expect(fields.filter((f) => f.name === "Contact").length).toBeGreaterThanOrEqual(1);
+    const expires = fields.filter((f) => f.name === "Expires");
+    expect(expires).toHaveLength(1);
+    const date = new Date(expires[0]!.value);
+    expect(Number.isNaN(date.getTime())).toBe(false);
+    expect(expires[0]!.value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/);
+    expect(date.getTime()).toBeGreaterThan(PUBLISHED.getTime());
+    // "less than a year into the future" (§2.5.5)
+    expect(date.getTime() - PUBLISHED.getTime()).toBeLessThan(365 * 24 * 60 * 60 * 1000);
+
+    // Web URIs must be https (§2.5.3, §2.5.1 and friends).
+    for (const { name, value } of fields) {
+      if (["Contact", "Acknowledgments", "Policy", "Canonical", "Hiring"].includes(name)) {
+        expect(value, name).toMatch(/^(https:\/\/|mailto:|tel:)/);
+      }
+    }
+    expect(field("Preferred-Languages")).toBe("en");
   });
 });

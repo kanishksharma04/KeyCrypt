@@ -39,7 +39,8 @@ test("serves /.well-known/security.txt (RFC 9116) and links the policy from the 
   expect(body).toMatch(
     /^Contact: https:\/\/github\.com\/kanishksharma04\/KeyCrypt\/security\/advisories\/new$/m
   );
-  expect(body).toMatch(/^Expires: 2027-11-03T00:00:00\.000Z$/m);
+  expect(body).toMatch(/^Expires: 2027-11-14T00:00:00\.000Z$/m);
+  expect(body).toMatch(/^Acknowledgments: .+\/docs\/security-acknowledgments\.md$/m);
   expect(body).toMatch(/^Policy: .+\/SECURITY\.md$/m);
 
   await page.goto("/");
