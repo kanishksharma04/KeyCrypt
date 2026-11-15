@@ -9,6 +9,16 @@
 
 KeyCrypt encrypts the contents of every vault item in your browser before it reaches the server, which stores them as ciphertext it cannot read without your master password. Item names are encrypted too, and searched in the browser. A little metadata stays in plain text so the server can store and order your items; the table below lists exactly what.
 
+## Who it's for
+
+People who want a **small, auditable, self-hostable** password manager: one app and one
+PostgreSQL database, with the cryptography in a single folder, the design written down
+([threat model](docs/threat-model.md), [review pack](docs/security-review.md)), and builds you
+can check against published hashes. **What it isn't yet:** independently audited,
+multi-maintainer, or a native mobile app. It also has no organisations, emergency access or
+passkey storage for websites. [docs/positioning.md](docs/positioning.md) has a sourced comparison
+with Bitwarden, Vaultwarden, Proton Pass and KeePassXC.
+
 ---
 
 ## Security model
@@ -484,11 +494,21 @@ logic is `planMigrations()` in `scripts/lib/migration-plan.mjs`.
 
 ## Roadmap
 
-Not built yet, and out of scope for now:
+Not built yet, roughly in order (details in [docs/positioning.md](docs/positioning.md#roadmap)):
 
-- **Emergency access**: letting a trusted contact request access to your vault after a waiting period you set. It needs a separate key exchange (like sharing), plus a request/approve/timeout flow on the server.
-- **File attachments**: encrypted files attached to items. It needs blob storage, streaming encryption in the browser and per-user quotas.
-- **Vault integrity against a malicious server**: per-item versions and a signed item list (see the threat model's "Future work").
+1. **An independent security review**, starting from the [review pack](docs/security-review.md).
+2. **Vault integrity against a malicious server**: per-item versions and a signed item list, so
+   rollback, withholding and metadata changes are detected (threat model, "Future work").
+3. **Build reproducibility across environments**: confirm CI and the production host produce
+   identical `/_next/static` files, and publish a manifest for the Docker image.
+4. **Emergency access**: a trusted contact can request access to your vault after a waiting
+   period you set. It needs a separate key exchange (like sharing), plus a request/approve/timeout
+   flow on the server.
+5. **File attachments**: encrypted files attached to items. It needs blob storage, streaming
+   encryption in the browser and per-user quotas.
+6. **Mobile**: better mobile web and PWA support first; native apps are a much larger project.
+7. **Storing passkeys for websites** in the browser extension.
+8. **More maintainers.**
 
 ## Changelog
 
@@ -540,7 +560,7 @@ Release notes live in [CHANGELOG.md](CHANGELOG.md). Pushing a `v*.*.*` tag that 
 │   ├── schema.prisma
 │   └── migrations/             # Prisma Migrate history (0_init = baseline)
 ├── e2e/                        # Playwright specs (app, Docker smoke test, extension)
-├── docs/                       # threat-model.md, security-review.md, test-vectors.json, adr/
+├── docs/                       # threat-model.md, security-review.md, positioning.md, adr/, blog/, launch/
 ├── scripts/                    # vercel-build.mjs, check-env.mjs
 ├── CHANGELOG.md
 ├── LICENSE                     # MIT
