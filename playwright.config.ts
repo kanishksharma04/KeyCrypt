@@ -58,6 +58,10 @@ export default defineConfig({
       // Honoured only together with E2E=1 (src/lib/rate-limit.ts).
       E2E: "1",
       E2E_DISABLE_RATE_LIMIT: "1",
+      // Never a developer's real Upstash store from .env (next start loads .env, but
+      // doesn't override variables that are already set).
+      UPSTASH_REDIS_REST_URL: "",
+      UPSTASH_REDIS_REST_TOKEN: "",
     },
   },
 });

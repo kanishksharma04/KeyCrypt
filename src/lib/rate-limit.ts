@@ -1,5 +1,7 @@
 import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
+import type { Redis } from "@upstash/redis";
+
+import { getRedis, resetRedisForTests } from "./redis";
 
 // Rate limiting with a shared store.
 //
@@ -35,16 +37,11 @@ function isRateLimitedInMemory(key: string, maxRequests: number, windowMs: numbe
 
 // ─── Upstash ─────────────────────────────────────────────────────────────────
 
-let redis: Redis | null | undefined; // undefined = not resolved yet
 let warnedAboutFallback = false;
 const upstashLimiters = new Map<string, Ratelimit>();
 
-function getRedis(): Redis | null {
-  if (redis !== undefined) return redis;
-
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  redis = url && token ? new Redis({ url, token }) : null;
+function getRateLimitRedis(): Redis | null {
+  const redis = getRedis();
 
   if (!redis && process.env.NODE_ENV === "production" && !warnedAboutFallback) {
     warnedAboutFallback = true;
@@ -96,7 +93,7 @@ export async function isRateLimited(
   if (process.env.NODE_ENV === "development") return false;
   if (isE2ERateLimitBypass()) return false;
 
-  const client = getRedis();
+  const client = getRateLimitRedis();
   if (!client) return isRateLimitedInMemory(key, maxRequests, windowMs);
 
   try {
@@ -135,7 +132,7 @@ export const rateLimiters = {
 
 /** Test-only: forget cached clients, limiters, counts and the warning flag. */
 export function resetRateLimitStateForTests(): void {
-  redis = undefined;
+  resetRedisForTests();
   warnedAboutFallback = false;
   upstashLimiters.clear();
   memoryStore.clear();
