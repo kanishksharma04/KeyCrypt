@@ -178,8 +178,10 @@ Environment variables: see `.env.example` (`DATABASE_URL`, `AUTH_SECRET`,
 
 ## Dependencies
 
-- Auth.js is a beta and stays **pinned to exact versions** (`next-auth` 5.0.0-beta.31,
-  `@auth/prisma-adapter` 2.11.2) — no `^`/`~` ranges. Upgrade only after checking the
+- Auth.js is a beta and stays **pinned to exact versions** (`next-auth` 5.0.0-beta.32,
+  `@auth/prisma-adapter` 2.11.3, both on `@auth/core` 0.41.3) — no `^`/`~` ranges. beta.32
+  fixes GHSA-8fpg-xm3f-6cx3, GHSA-7rqj-j65f-68wh, GHSA-xmf8-cvqr-rfgj and GHSA-x445-f3h2-j279;
+  don't go back below it. Upgrade only after checking the
   sign-in flow by hand: sign up, verify email, sign in (correct password, wrong password,
   unverified email), sign out, then unlock the vault.
 - Things an upgrade can break:
@@ -190,8 +192,11 @@ Environment variables: see `.env.example` (`DATABASE_URL`, `AUTH_SECRET`,
     `result.error`/`result.code`, not `result.ok`, because both outcomes return `ok: true`.
   - `src/lib/auth.ts` uses the JWT session strategy (required by the Credentials
     provider), so the `Session` table is unused.
-- `next-auth` declares a `nodemailer` ^7 peer dependency; the app uses nodemailer 9, so
-  pnpm reports an unmet peer warning.
+- `next-auth` declares peer dependencies on `nodemailer` ^7 || ^8 and `@simplewebauthn/*` ^9,
+  used only by Auth.js's own Email and WebAuthn providers, which KeyCrypt doesn't use. The app
+  uses nodemailer 10 (which ships its own types, so there is no `@types/nodemailer`) and
+  `@simplewebauthn` 14 directly, so pnpm reports unmet peer warnings for all three.
+- `next` and `eslint-config-next` are pinned to the same exact version (16.4.6).
 
 ## Folder map
 

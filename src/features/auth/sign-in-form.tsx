@@ -60,6 +60,7 @@ export function SignInForm({ notice }: SignInFormProps = {}) {
         }
       } else {
         // Hard navigate so the browser sends the new session cookie in the next request
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load is needed so the server renders with the new session cookie
         window.location.href = "/vault";
       }
     });
