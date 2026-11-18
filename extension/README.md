@@ -90,6 +90,11 @@ justifications and privacy answers are in [STORE_LISTING.md](STORE_LISTING.md). 
   most 5 minutes. **Save login** encrypts the item in the extension (a new item id, bound into the
   AAD) and sends only ciphertext to `POST /api/ext/items`. The server accepts logins only, checks
   the 5,000-item cap, records the event, and refuses requests from web pages (CSRF).
+- **Who the worker answers** (`src/sender.ts`): a content script runs inside web pages, so it may
+  only report a submitted login (`login-submitted`). Everything else, including `status`, which
+  returns your decrypted logins, is answered only for the extension's own pages (the popup, also
+  when opened in a tab): a `sender.url` under the extension's base URL, which the browser sets from
+  the frame's real URL. Other extensions are refused.
 
 Permissions: `activeTab`, `scripting`, `alarms` (expire the unlocked key), `cookies` (drop the key
 on sign-out; only the app's host is readable), host access to the KeyCrypt app's host, and the

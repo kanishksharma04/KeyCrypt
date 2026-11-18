@@ -237,6 +237,14 @@ and item ciphertext from `/api/ext/*` with the session cookie and does all crypt
   which requires the session, accepts logins only, enforces the item cap, logs
   `vault.item.create` (source `extension`), and refuses web-page origins and non-JSON bodies
   (CSRF).
+- **Who may talk to the background worker.** The content script runs inside web pages and has the
+  extension's id, so the id alone proves nothing. The worker (`extension/src/sender.ts`) answers
+  every request other than "login-submitted", above all `status`, which returns the decrypted
+  logins, only for the extension's own pages: a `sender.url` under the extension's base URL. The
+  browser sets that from the frame's real URL, and a content script's frame is always the web
+  page. A content script (a web page in a tab) may only send "login-submitted". Messages from
+  other extensions are refused. So even a compromised page renderer can only hand the worker a login to
+  offer for saving, never read the vault.
 
 ### Offline copy on the device (installable app)
 

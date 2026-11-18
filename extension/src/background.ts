@@ -1,6 +1,7 @@
 import { ext } from "./browser";
 import { loginMatchesTab, saveableUrl, savedHost } from "./match";
 import type { Request, SaveOffer, SaveResponse, Status, UnlockResponse } from "./messages";
+import { isAllowedSender } from "./sender";
 import { clampUnlockMinutes, DEFAULT_UNLOCK_MINUTES, PendingLogins, VaultSession } from "./session";
 import {
   APP_URL,
@@ -222,8 +223,12 @@ function handleSubmitted(
 }
 
 async function handle(message: Request, sender: chrome.runtime.MessageSender): Promise<unknown> {
-  // Only this extension's own pages and content scripts can talk to the worker.
-  if (sender.id !== ext.runtime.id) return { error: "forbidden" };
+  // Content scripts may only report a submitted login; everything else (above
+  // all `status`, which returns the decrypted vault) must come from the
+  // extension's own pages. Other extensions are refused (src/sender.ts).
+  if (!isAllowedSender(message?.type, sender, ext.runtime.id, ext.runtime.getURL(""))) {
+    return { error: "forbidden" };
+  }
   switch (message.type) {
     case "status":
       return status(message.tabId);
