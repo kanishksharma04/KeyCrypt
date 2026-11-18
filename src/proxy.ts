@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import NextAuth from "next-auth";
 import { authConfig } from "@/lib/auth.config";
 import { routeAccess } from "@/lib/routes";
+import { hasSession } from "@/lib/session-guard";
 
 // Edge-safe Auth.js instance: verifies the session JWT (signature + expiry)
 // without touching the database. Invalid or tampered tokens yield req.auth = null
@@ -55,9 +56,11 @@ function buildCsp(nonce: string): string {
 export const proxy = auth((req) => {
   const { pathname } = req.nextUrl;
 
-  // A session whose JWT verified. Revocation (tokenVersion) is checked later,
-  // on the Node side, by auth() in each route. Keep the proxy cheap: no Prisma here.
-  const isSignedIn = !!req.auth;
+  // A session whose JWT verified and that names a user. Revocation (tokenVersion)
+  // is checked later, on the Node side, by auth() in each route. Keep the proxy
+  // cheap: no Prisma here. Not `!!req.auth`: a broken Auth.js configuration makes
+  // req.auth a truthy error object (GHSA-8fpg-xm3f-6cx3), which must fail closed.
+  const isSignedIn = hasSession(req.auth);
 
   const access = routeAccess(pathname);
   const isProtected = access === "protected";

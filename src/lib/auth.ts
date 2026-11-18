@@ -7,11 +7,12 @@ import { authConfig } from "@/lib/auth.config";
 import { authorizeCredentials } from "@/lib/authorize-credentials";
 import { authorizePasskey } from "@/lib/authorize-passkey";
 import { checkTokenVersion } from "@/lib/session-version";
+import { signedInOrNull, type SignedInSession } from "@/lib/session-guard";
 
 // Full (Node.js) Auth.js config: extends the edge-safe src/lib/auth.config.ts
 // with the Prisma adapter, the Credentials provider and the tokenVersion check.
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const nextAuth = NextAuth({
   ...authConfig,
   adapter: PrismaAdapter(db),
 
@@ -67,3 +68,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
   },
 });
+
+export const { handlers, signIn, signOut } = nextAuth;
+
+/**
+ * The current session, or null. Fails closed: if Auth.js returns anything but a
+ * session with a user id (such as the error object it returns when its
+ * configuration is broken, GHSA-8fpg-xm3f-6cx3), callers get null, so every
+ * `if (!session)` check in the app denies access.
+ */
+export async function auth(): Promise<SignedInSession | null> {
+  return signedInOrNull(await nextAuth.auth());
+}
