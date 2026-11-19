@@ -47,6 +47,9 @@ const RULES = {
   SMTP_PORT: (v) =>
     /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 65535 ? null : "must be a port number",
   CRON_SECRET: (v) => (v.length >= 16 ? null : "must be at least 16 characters"),
+  SIGNUPS: (v) =>
+    ["open", "invite", "closed"].includes(v) ? null : 'must be "open", "invite" or "closed"',
+  SIGNUP_INVITE_CODE: (v) => (v.length >= 12 ? null : "must be at least 12 characters"),
   TOTP_ENCRYPTION_KEY: (v) =>
     Buffer.from(v, "base64").byteLength === 32 ? null : "must be 32 random bytes, base64-encoded",
 };
@@ -91,6 +94,11 @@ export function checkEnv(env) {
       name: upstashUrl ? "UPSTASH_REDIS_REST_TOKEN" : "UPSTASH_REDIS_REST_URL",
       reason: "set both UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN, or neither",
     });
+  }
+
+  // src/lib/env.ts: an invite-only instance needs its code.
+  if (env.SIGNUPS === "invite" && !isSet("SIGNUP_INVITE_CODE")) {
+    invalid.push({ name: "SIGNUP_INVITE_CODE", reason: "required when SIGNUPS=invite" });
   }
 
   return {

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { SignInForm } from "@/features/auth/sign-in-form";
 import { ClearOfflineVault } from "@/features/vault/clear-offline-vault";
+import { signupMode } from "@/lib/signups";
 
 export const metadata: Metadata = { title: "Sign In" };
 
@@ -14,6 +15,7 @@ export default async function SignInPage({
     <>
       <SignInForm
         notice={deleted === "1" ? "Your account and vault were permanently deleted." : undefined}
+        allowSignUp={signupMode() !== "closed"}
       />
       <ClearOfflineVault />
     </>

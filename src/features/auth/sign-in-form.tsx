@@ -15,9 +15,11 @@ import { PasskeySignInButton } from "./passkey-sign-in-button";
 interface SignInFormProps {
   /** Shown above the form, e.g. after the account was deleted. */
   notice?: string;
+  /** Show the "Sign up" link (false when SIGNUPS=closed). */
+  allowSignUp?: boolean;
 }
 
-export function SignInForm({ notice }: SignInFormProps = {}) {
+export function SignInForm({ notice, allowSignUp = true }: SignInFormProps = {}) {
   const [serverError, setServerError] = useState<string>();
   const [showPassword, setShowPassword] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -172,15 +174,17 @@ export function SignInForm({ notice }: SignInFormProps = {}) {
 
       {!needsCode && <PasskeySignInButton onError={setServerError} />}
 
-      <p className="text-muted-foreground text-center text-sm">
-        Don&apos;t have an account?{" "}
-        <Link
-          href="/auth/signup"
-          className="text-primary font-medium underline-offset-4 hover:underline"
-        >
-          Sign up
-        </Link>
-      </p>
+      {allowSignUp && (
+        <p className="text-muted-foreground text-center text-sm">
+          Don&apos;t have an account?{" "}
+          <Link
+            href="/auth/signup"
+            className="text-primary font-medium underline-offset-4 hover:underline"
+          >
+            Sign up
+          </Link>
+        </p>
+      )}
     </form>
   );
 }

@@ -22,6 +22,8 @@ export const signUpSchema = z
     email: emailSchema,
     password: passwordRules,
     confirmPassword: z.string(),
+    /** Only when the instance requires one (SIGNUPS=invite, src/lib/signups.ts). */
+    inviteCode: z.string().max(256, "Maximum 256 characters").optional(),
   })
   .refine((d) => d.password === d.confirmPassword, {
     message: "Passwords do not match",

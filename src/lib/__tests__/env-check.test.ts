@@ -81,6 +81,25 @@ describe("checkEnv", () => {
     expect(result.missingRecommended).toEqual(["UPSTASH_REDIS_REST_TOKEN"]);
     expect(result.invalid).toEqual([expect.objectContaining({ name: "UPSTASH_REDIS_REST_TOKEN" })]);
   });
+
+  it("checks SIGNUPS and the invite code it needs", () => {
+    expect(checkEnv({ ...SECRET_VALUES, SIGNUPS: "closed" }).ok).toBe(true);
+    expect(
+      checkEnv({ ...SECRET_VALUES, SIGNUPS: "invite", SIGNUP_INVITE_CODE: "family-only-2026" }).ok
+    ).toBe(true);
+
+    const typo = checkEnv({ ...SECRET_VALUES, SIGNUPS: "close" });
+    expect(typo.invalid).toEqual([expect.objectContaining({ name: "SIGNUPS" })]);
+
+    const noCode = checkEnv({ ...SECRET_VALUES, SIGNUPS: "invite" });
+    expect(noCode.ok).toBe(false);
+    expect(noCode.invalid).toEqual([
+      { name: "SIGNUP_INVITE_CODE", reason: "required when SIGNUPS=invite" },
+    ]);
+
+    const shortCode = checkEnv({ ...SECRET_VALUES, SIGNUPS: "invite", SIGNUP_INVITE_CODE: "abc" });
+    expect(shortCode.invalid).toEqual([expect.objectContaining({ name: "SIGNUP_INVITE_CODE" })]);
+  });
 });
 
 describe("formatEnvReport", () => {

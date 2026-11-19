@@ -48,6 +48,9 @@ services:
       NEXT_PUBLIC_APP_URL: ${APP_URL:-http://localhost:3000}
       # Optional; leave empty to disable.
       TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:-}
+      # Optional: who may sign up: open (default), invite (needs SIGNUP_INVITE_CODE) or closed.
+      SIGNUPS: ${SIGNUPS:-}
+      SIGNUP_INVITE_CODE: ${SIGNUP_INVITE_CODE:-}
       # Optional: who runs this instance (email or https:// URL), shown on /privacy and /terms.
       OPERATOR_CONTACT: ${OPERATOR_CONTACT:-}
       UPSTASH_REDIS_REST_URL: ${UPSTASH_REDIS_REST_URL:-}

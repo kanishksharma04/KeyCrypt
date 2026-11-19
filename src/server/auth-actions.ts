@@ -10,6 +10,12 @@ import { rateLimiters } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/client-ip";
 import { byEmail } from "@/lib/user-email";
 import {
+  INVALID_INVITE_MESSAGE,
+  inviteCodeMatches,
+  signupMode,
+  SIGNUPS_CLOSED_MESSAGE,
+} from "@/lib/signups";
+import {
   signUpSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
@@ -33,9 +39,19 @@ export async function signUpAction(data: SignUpInput): Promise<ActionResult> {
     return { error: first?.message ?? "Invalid input" };
   }
 
+  // SIGNUPS (src/lib/signups.ts). These answers depend only on the instance's
+  // setting and the invite code, never on whether the email has an account.
+  const mode = signupMode();
+  if (mode === "closed") return { error: SIGNUPS_CLOSED_MESSAGE };
+
   const ip = getClientIp(await headers());
   if (await rateLimiters.signUp(ip)) {
     return { error: "Too many accounts created from this IP. Try again later." };
+  }
+
+  // After the rate limit, so invite codes can't be guessed quickly.
+  if (mode === "invite" && !inviteCodeMatches(parsed.data.inviteCode ?? "")) {
+    return { error: INVALID_INVITE_MESSAGE };
   }
 
   // Always return success even if email exists — prevents enumeration.

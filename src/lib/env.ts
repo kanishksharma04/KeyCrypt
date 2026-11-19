@@ -18,6 +18,13 @@ const schema = z
     UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
     // Optional: enables two-factor sign-in. 32 random bytes, base64
     // (openssl rand -base64 32). Encrypts users' TOTP secrets at rest.
+    // Who may sign up (src/lib/signups.ts). Default "open".
+    SIGNUPS: z.enum(["open", "invite", "closed"]).optional(),
+    // Required when SIGNUPS=invite.
+    SIGNUP_INVITE_CODE: z
+      .string()
+      .min(12, "SIGNUP_INVITE_CODE must be at least 12 characters")
+      .optional(),
     TOTP_ENCRYPTION_KEY: z
       .string()
       .refine((v) => Buffer.from(v, "base64").byteLength === 32, {
@@ -28,6 +35,10 @@ const schema = z
   .refine((e) => !!e.UPSTASH_REDIS_REST_URL === !!e.UPSTASH_REDIS_REST_TOKEN, {
     message: "Set both UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN, or neither",
     path: ["UPSTASH_REDIS_REST_URL"],
+  })
+  .refine((e) => e.SIGNUPS !== "invite" || !!e.SIGNUP_INVITE_CODE, {
+    message: "SIGNUPS=invite needs SIGNUP_INVITE_CODE",
+    path: ["SIGNUP_INVITE_CODE"],
   });
 
 // An empty variable counts as unset: docker-compose passes optional ones as ""

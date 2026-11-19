@@ -15,7 +15,12 @@ import { PASSWORD_HINT } from "@/schemas/password";
 import { PasswordStrengthMeter } from "@/features/vault/password-strength-meter";
 import { FieldError } from "./field-error";
 
-export function SignUpForm() {
+interface SignUpFormProps {
+  /** This instance only accepts sign-ups with an invite code (SIGNUPS=invite). */
+  requireInvite?: boolean;
+}
+
+export function SignUpForm({ requireInvite = false }: SignUpFormProps = {}) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string>();
   const [success, setSuccess] = useState(false);
@@ -115,6 +120,27 @@ export function SignUpForm() {
         />
         <FieldError id="email-error" message={errors.email?.message} />
       </div>
+
+      {requireInvite && (
+        <div className="space-y-1">
+          <label htmlFor="inviteCode" className="text-sm font-medium">
+            Invite code
+          </label>
+          <Input
+            id="inviteCode"
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby={errors.inviteCode ? "invite-hint invite-error" : "invite-hint"}
+            aria-invalid={!!errors.inviteCode}
+            {...register("inviteCode")}
+          />
+          <p id="invite-hint" className="text-muted-foreground text-xs">
+            This instance is invite-only. Ask the person who runs it for the code.
+          </p>
+          <FieldError id="invite-error" message={errors.inviteCode?.message} />
+        </div>
+      )}
 
       <div className="space-y-1">
         <label htmlFor="password" className="text-sm font-medium">
