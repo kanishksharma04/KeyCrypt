@@ -63,7 +63,8 @@ export function ChangeMasterPasswordForm() {
     }
     startTransition(async () => {
       try {
-        // Re-keys the vault in the browser; retries once if the vault changed meanwhile.
+        // Re-wraps the same vault key under the new password in the browser (items and the
+        // vault key itself are unchanged); retries once if the vault changed meanwhile.
         const result = await changeMasterPassword(data.currentPassword, data.newPassword);
         if (!result.ok) {
           setServerError(result.error);
@@ -90,7 +91,7 @@ export function ChangeMasterPasswordForm() {
         onOpenChange={(open) => !open && setAwaitingConfirm(null)}
         onConfirmed={runChange}
         title="Confirm before changing your master password"
-        description="Changing your master password re-encrypts your whole vault."
+        description="Your vault key is re-wrapped with the new password. Your items aren't re-encrypted."
         confirmLabel="Continue"
       />
       <form onSubmit={onSubmit} noValidate className="space-y-4">
@@ -208,7 +209,7 @@ export function ChangeMasterPasswordForm() {
 
         <Button type="submit" disabled={isPending} className="w-full sm:w-auto">
           {isPending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-          {isPending ? "Re-encrypting vault…" : "Change master password"}
+          {isPending ? "Changing master password…" : "Change master password"}
         </Button>
       </form>
     </>

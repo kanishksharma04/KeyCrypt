@@ -149,7 +149,7 @@ These must hold everywhere. A counterexample to any of them is a finding.
  crypto v1 (read only, upgraded on unlock): vault key = PBKDF2-SHA-256(master password, salt, 600 000)
 ```
 
-Changing the master password re-wraps the same vault key (items are not re-encrypted). Using the
+Changing the master password re-wraps the same vault key (items are not re-encrypted, and the vault key is never rotated: an old master password plus an old wrapped copy still derives it). Using the
 recovery key sets a new master password the same way. Account sign-in (Argon2id hash on the
 server, optional TOTP, passkeys) is separate from all of this; see
 [ADR 0001](adr/0001-account-and-master-password.md) for why there are two passwords.

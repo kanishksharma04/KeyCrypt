@@ -59,7 +59,7 @@ export default async function SettingsPage() {
         </h2>
         <p className="text-muted-foreground mb-4 text-sm">
           Changing your master password re-wraps your vault key in the browser; your items are not
-          touched. The server never sees your passwords.
+          touched and the vault key itself stays the same. The server never sees your passwords.
         </p>
         <div className="bg-card rounded-xl border p-4 shadow-xs">
           <ChangeMasterPasswordForm />

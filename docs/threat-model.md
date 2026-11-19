@@ -89,7 +89,8 @@ sharing: item key (random, per share) ──► one shared copy; ECDH P-256(ephe
 - **Vault key**: a random 256-bit AES-GCM key, created in the browser at setup. It is stored on the
   server only **wrapped** (AES-GCM, fresh 12-byte IV) under the KEK (`key-wrapping.ts`). In memory
   it is a **non-extractable** `CryptoKey` (`vault-key.ts`), never persisted, and dropped when the
-  vault locks. Changing the master password re-wraps the same key; items are not touched.
+  vault locks. Changing the master password re-wraps the same key; items are not touched, and the
+  vault key is never rotated (see "Attacks not covered").
 - **Unlock check**: a known plaintext encrypted under the vault key (the verification blob) is
   decrypted in the browser. Nothing about the master password is compared on the server.
 - **Recovery key**: 128 random bits shown once as grouped base32. A second KEK is derived with
@@ -342,6 +343,13 @@ browser.
   for, and the server checks the origin), but only if the user signs in with the passkey: the
   account password still works, and the vault is still unlocked by typing the master password,
   which a look-alike page can capture.
+- **An old master password together with an old wrapped key.** Changing the master password
+  re-wraps the same vault key; it doesn't rotate it. Someone who learned the old master password
+  and also holds a copy of the vault key wrapped under it (a database backup, the encrypted offline
+  copy on a device, a leaked `VaultMeta` row) can still derive the vault key, and it decrypts
+  every item, including ones added after the change. Changing the password stops the old one from
+  unlocking the live vault, not from opening those copies. There is no way to rotate the vault
+  key yet.
 - **Weak master passwords.** Argon2id slows offline guessing but can't save a password that's in
   a wordlist. The setup and change forms show a strength meter (zxcvbn), but the user chooses.
 - **Metadata analysis.** Item types, counts, sizes, timestamps, favourites, folder membership and
