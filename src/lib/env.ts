@@ -18,6 +18,8 @@ const schema = z
     UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
     // Optional: enables two-factor sign-in. 32 random bytes, base64
     // (openssl rand -base64 32). Encrypts users' TOTP secrets at rest.
+    // A public demo instance: shows a "don't store real passwords" banner (src/lib/demo.ts).
+    DEMO_MODE: z.enum(["0", "1", "true", "false"]).optional(),
     // Who may sign up (src/lib/signups.ts). Default "open".
     SIGNUPS: z.enum(["open", "invite", "closed"]).optional(),
     // Required when SIGNUPS=invite.

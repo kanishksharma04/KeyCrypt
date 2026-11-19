@@ -98,4 +98,18 @@ describe("operator contact on both pages", () => {
       expect(renderToStaticMarkup(<Page />)).toContain('href="mailto:privacy@example.com"');
     }
   });
+
+  it("names the operator before the contact when OPERATOR_NAME is set", () => {
+    vi.stubEnv("OPERATOR_NAME", "Jane Doe");
+    vi.stubEnv("OPERATOR_CONTACT", "privacy@example.com");
+    expect(text(<TermsPage />)).toContain("run by Jane Doe ( privacy@example.com )");
+  });
+
+  it("ignores OPERATOR_NAME without a contact, so there is always a way to reach someone", () => {
+    vi.stubEnv("OPERATOR_NAME", "Jane Doe");
+    vi.stubEnv("OPERATOR_CONTACT", "");
+    const page = text(<TermsPage />);
+    expect(page).not.toContain("Jane Doe");
+    expect(page).toContain("the operator of this KeyCrypt instance");
+  });
 });

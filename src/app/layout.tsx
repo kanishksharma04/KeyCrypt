@@ -5,6 +5,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/providers/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { ServiceWorkerRegistration } from "@/components/shared/service-worker";
+import { DemoBanner } from "@/components/shared/demo-banner";
 import { appUrl } from "@/lib/app-url";
 
 // Validate required env vars at startup (throws if misconfigured)
@@ -76,6 +77,7 @@ export default async function RootLayout({
     >
       <body className="flex min-h-full flex-col antialiased">
         <ThemeProvider nonce={nonce}>
+          <DemoBanner />
           {children}
           <Toaster richColors position="bottom-right" />
           <ServiceWorkerRegistration />

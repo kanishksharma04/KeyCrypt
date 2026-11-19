@@ -47,6 +47,8 @@ const RULES = {
   SMTP_PORT: (v) =>
     /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 65535 ? null : "must be a port number",
   CRON_SECRET: (v) => (v.length >= 16 ? null : "must be at least 16 characters"),
+  DEMO_MODE: (v) =>
+    ["0", "1", "true", "false"].includes(v) ? null : 'must be "1", "true", "0" or "false"',
   SIGNUPS: (v) =>
     ["open", "invite", "closed"].includes(v) ? null : 'must be "open", "invite" or "closed"',
   SIGNUP_INVITE_CODE: (v) => (v.length >= 12 ? null : "must be at least 12 characters"),

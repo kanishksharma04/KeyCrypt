@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { operatorContact } from "@/lib/operator";
+import { operatorContact, operatorName } from "@/lib/operator";
 import { Colophon } from "@/features/landing/colophon";
 import { Wordmark } from "@/features/landing/primitives";
 import { DISPLAY, MONO, WRAP } from "@/features/landing/styles";
@@ -97,8 +97,19 @@ export function LegalSection({
   );
 }
 
-/** The operator's contact from OPERATOR_CONTACT, or a neutral placeholder. */
+/** The operator's name (OPERATOR_NAME) and contact (OPERATOR_CONTACT), or a neutral placeholder. */
 export function OperatorContactText() {
+  const name = operatorName();
+  const contact = <OperatorContactOnly />;
+  if (!name || operatorContact().kind === "unset") return contact;
+  return (
+    <span>
+      <span className="text-foreground">{name}</span> ({contact})
+    </span>
+  );
+}
+
+function OperatorContactOnly() {
   const contact = operatorContact();
   switch (contact.kind) {
     case "email":

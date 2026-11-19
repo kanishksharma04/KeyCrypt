@@ -53,6 +53,9 @@ services:
       SIGNUP_INVITE_CODE: ${SIGNUP_INVITE_CODE:-}
       # Optional: who runs this instance (email or https:// URL), shown on /privacy and /terms.
       OPERATOR_CONTACT: ${OPERATOR_CONTACT:-}
+      OPERATOR_NAME: ${OPERATOR_NAME:-}
+      # Optional: 1 on a public demo (a "don't store real passwords" banner on every page).
+      DEMO_MODE: ${DEMO_MODE:-}
       UPSTASH_REDIS_REST_URL: ${UPSTASH_REDIS_REST_URL:-}
       UPSTASH_REDIS_REST_TOKEN: ${UPSTASH_REDIS_REST_TOKEN:-}
       SMTP_HOST: ${SMTP_HOST:-}

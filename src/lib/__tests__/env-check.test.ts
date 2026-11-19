@@ -82,6 +82,13 @@ describe("checkEnv", () => {
     expect(result.invalid).toEqual([expect.objectContaining({ name: "UPSTASH_REDIS_REST_TOKEN" })]);
   });
 
+  it("checks DEMO_MODE", () => {
+    expect(checkEnv({ ...SECRET_VALUES, DEMO_MODE: "1" }).ok).toBe(true);
+    expect(checkEnv({ ...SECRET_VALUES, DEMO_MODE: "yes" }).invalid).toEqual([
+      expect.objectContaining({ name: "DEMO_MODE" }),
+    ]);
+  });
+
   it("checks SIGNUPS and the invite code it needs", () => {
     expect(checkEnv({ ...SECRET_VALUES, SIGNUPS: "closed" }).ok).toBe(true);
     expect(
