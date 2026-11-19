@@ -6,9 +6,9 @@ import { resolveBuildId } from "../lib/build-id.mjs";
 import {
   assertManifest,
   buildManifest,
-  compareWithManifest,
   scriptPaths,
   sha256,
+  verifyAgainstManifest,
 } from "../lib/build-verify.mjs";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -32,7 +32,7 @@ describe("resolveBuildId", () => {
 describe("scriptPaths", () => {
   const page = "https://vault.example/auth/signin";
 
-  it("finds same-origin /_next/static scripts and script preloads, once each", () => {
+  it("finds every same-origin script and script preload, once each", () => {
     const html = `
       <link rel="preload" as="script" fetchpriority="low" href="/_next/static/chunks/a.js"/>
       <link rel="modulepreload" href='/_next/static/chunks/b.js'>
@@ -47,73 +47,146 @@ describe("scriptPaths", () => {
       "/_next/static/chunks/a.js",
       "/_next/static/chunks/b.js",
       "/_next/static/chunks/d.js",
+      // Outside /_next/static, so not in any manifest: reported as extra.
+      "/other/g.js",
     ]);
   });
 });
 
-describe("buildManifest and compareWithManifest", () => {
+describe("buildManifest", () => {
   function fakeBuild() {
     const dir = mkdtempSync(join(tmpdir(), "kc-build-"));
-    mkdirSync(join(dir, "static", "chunks"), { recursive: true });
-    mkdirSync(join(dir, "static", SHA), { recursive: true });
-    writeFileSync(join(dir, "BUILD_ID"), `${SHA}\n`);
-    writeFileSync(join(dir, "static", "chunks", "b.js"), "console.log('b')");
-    writeFileSync(join(dir, "static", "chunks", "a.js"), "console.log('a')");
-    writeFileSync(join(dir, "static", SHA, "_buildManifest.js"), "self.__BUILD_MANIFEST={}");
-    return dir;
+    mkdirSync(join(dir, ".next", "static", "chunks"), { recursive: true });
+    mkdirSync(join(dir, ".next", "static", SHA), { recursive: true });
+    mkdirSync(join(dir, "public"), { recursive: true });
+    writeFileSync(join(dir, ".next", "BUILD_ID"), `${SHA}\n`);
+    writeFileSync(join(dir, ".next", "static", "chunks", "b.js"), "console.log('b')");
+    writeFileSync(join(dir, ".next", "static", "chunks", "a.js"), "console.log('a')");
+    writeFileSync(
+      join(dir, ".next", "static", SHA, "_buildManifest.js"),
+      "self.__BUILD_MANIFEST={}"
+    );
+    writeFileSync(join(dir, "public", "sw.js"), "self.addEventListener('fetch',()=>{})");
+    return { nextDir: join(dir, ".next"), publicDir: join(dir, "public") };
   }
 
-  it("hashes every static file by its served path, sorted, with no timestamps", () => {
-    const dir = fakeBuild();
-    const manifest = buildManifest({ nextDir: dir, version: "0.3.0" });
+  it("hashes every static file and the service worker by served path, sorted, with no timestamps", () => {
+    const dirs = fakeBuild();
+    const manifest = buildManifest({ ...dirs, version: "0.3.0" });
     expect(manifest).toEqual({
       format: "keycrypt-build-manifest",
-      version: 1,
+      version: 2,
       keycryptVersion: "0.3.0",
       buildId: SHA,
       files: {
         [`/_next/static/${SHA}/_buildManifest.js`]: sha256("self.__BUILD_MANIFEST={}"),
         "/_next/static/chunks/a.js": sha256("console.log('a')"),
         "/_next/static/chunks/b.js": sha256("console.log('b')"),
+        "/sw.js": sha256("self.addEventListener('fetch',()=>{})"),
       },
     });
     expect(Object.keys(manifest.files)).toEqual([...Object.keys(manifest.files)].sort());
     // The same build gives the same manifest.
-    expect(buildManifest({ nextDir: dir, version: "0.3.0" })).toEqual(manifest);
+    expect(buildManifest({ ...dirs, version: "0.3.0" })).toEqual(manifest);
     expect(assertManifest(JSON.parse(JSON.stringify(manifest)))).toEqual(manifest);
   });
 
-  it("reports matches, changed scripts and scripts the manifest doesn't list", () => {
-    const manifest = buildManifest({ nextDir: fakeBuild(), version: "0.3.0" });
-    const result = compareWithManifest(
-      [
-        { path: "/_next/static/chunks/a.js", sha256: sha256("console.log('a')") },
-        { path: "/_next/static/chunks/b.js", sha256: sha256("console.log('tampered')") },
-        { path: "/_next/static/chunks/new.js", sha256: sha256("x") },
-      ],
-      manifest
-    );
-    expect(result.ok).toBe(false);
-    expect(result.matched).toEqual(["/_next/static/chunks/a.js"]);
-    expect(result.mismatched).toEqual([
-      {
-        path: "/_next/static/chunks/b.js",
-        expected: sha256("console.log('b')"),
-        actual: sha256("console.log('tampered')"),
-      },
-    ]);
-    expect(result.unknown).toEqual(["/_next/static/chunks/new.js"]);
+  it("fails when the service worker is missing", () => {
+    const { nextDir } = fakeBuild();
+    expect(() =>
+      buildManifest({ nextDir, publicDir: join(nextDir, "nowhere"), version: "0" })
+    ).toThrow();
+  });
+});
 
-    expect(
-      compareWithManifest(
-        [{ path: "/_next/static/chunks/a.js", sha256: sha256("console.log('a')") }],
-        manifest
-      ).ok
-    ).toBe(true);
+describe("verifyAgainstManifest", () => {
+  const files = {
+    "/_next/static/chunks/a.js": sha256("a"),
+    "/_next/static/chunks/kdf.worker.js": sha256("worker"),
+    "/sw.js": sha256("sw"),
+  };
+  const manifest = { format: "keycrypt-build-manifest", version: 2, buildId: SHA, files };
+  const allServed = [
+    { path: "/_next/static/chunks/a.js", sha256: sha256("a") },
+    { path: "/_next/static/chunks/kdf.worker.js", sha256: sha256("worker") },
+    { path: "/sw.js", sha256: sha256("sw") },
+  ];
+
+  it("passes when every listed file matches and pages load only listed scripts", () => {
+    const result = verifyAgainstManifest({
+      fetched: allServed,
+      pageScripts: ["/_next/static/chunks/a.js", "/_next/static/chunks/a.js"],
+      manifest,
+    });
+    expect(result).toEqual({
+      matched: Object.keys(files),
+      mismatched: [],
+      missing: [],
+      extra: [],
+      ok: true,
+    });
   });
 
-  it("assertManifest rejects other JSON", () => {
+  it("reports a tampered file that no page references (such as the KDF worker) as mismatched", () => {
+    const fetched = allServed.map((f) =>
+      f.path.endsWith("kdf.worker.js") ? { ...f, sha256: sha256("steals passwords") } : f
+    );
+    const result = verifyAgainstManifest({ fetched, pageScripts: [], manifest });
+    expect(result.ok).toBe(false);
+    expect(result.mismatched).toEqual([
+      {
+        path: "/_next/static/chunks/kdf.worker.js",
+        expected: sha256("worker"),
+        actual: sha256("steals passwords"),
+      },
+    ]);
+  });
+
+  it("reports files that couldn't be fetched, or weren't checked, as missing", () => {
+    const result = verifyAgainstManifest({
+      fetched: [allServed[0]!, { path: "/sw.js", error: "HTTP 404" }],
+      pageScripts: [],
+      manifest,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.missing).toEqual([
+      { path: "/sw.js", error: "HTTP 404" },
+      { path: "/_next/static/chunks/kdf.worker.js", error: "not checked" },
+    ]);
+  });
+
+  it("reports scripts a page loads that the manifest doesn't list as extra", () => {
+    const result = verifyAgainstManifest({
+      fetched: allServed,
+      pageScripts: ["/_next/static/chunks/a.js", "/_next/static/chunks/injected.js", "/evil.js"],
+      manifest,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.extra).toEqual(["/_next/static/chunks/injected.js", "/evil.js"]);
+    expect(result.mismatched).toEqual([]);
+    expect(result.missing).toEqual([]);
+  });
+});
+
+describe("assertManifest", () => {
+  const good = {
+    format: "keycrypt-build-manifest",
+    version: 2,
+    buildId: SHA,
+    files: { "/sw.js": sha256("sw") },
+  };
+
+  it("accepts version 2 and older version 1 manifests", () => {
+    expect(assertManifest(good)).toBe(good);
+    expect(assertManifest({ ...good, version: 1 })).toEqual({ ...good, version: 1 });
+  });
+
+  it("rejects other JSON, empty file lists and malformed hashes", () => {
     expect(() => assertManifest({ files: {} })).toThrow(/Not a KeyCrypt build manifest/);
     expect(() => assertManifest(null)).toThrow();
+    expect(() => assertManifest({ ...good, version: 3 })).toThrow();
+    expect(() => assertManifest({ ...good, files: {} })).toThrow();
+    expect(() => assertManifest({ ...good, files: { "/sw.js": "not-a-hash" } })).toThrow();
+    expect(() => assertManifest({ ...good, files: { "sw.js": sha256("sw") } })).toThrow();
   });
 });

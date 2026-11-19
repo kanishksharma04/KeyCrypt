@@ -7,14 +7,16 @@ main attack KeyCrypt can't fully prevent
 ([Attacks not covered](threat-model.md#attacks-not-covered)).
 
 Build verification narrows that gap. Every release publishes the SHA-256 of every file the app
-serves from `/_next/static` (`build-manifest.sha256.json`, attached to the
-[GitHub Release](https://github.com/kanishksharma04/KeyCrypt/releases)). Anyone can then fetch a
-deployment's scripts and check that they are exactly the published build.
+serves from `/_next/static`, plus the service worker `/sw.js` (`build-manifest.sha256.json`,
+attached to the [GitHub Release](https://github.com/kanishksharma04/KeyCrypt/releases)). Anyone
+can then fetch each of those files from a deployment and check that they are exactly the
+published build.
 
 ## What it proves, and what it doesn't
 
-It **does** show that the scripts a deployment served to you, at the moment you checked, are the
-ones built by the release workflow from the tagged commit. A server that swapped in its own
+It **does** show that every file of the build a deployment served to you, at the moment you
+checked, is the one built by the release workflow from the tagged commit, and that the public
+pages load no other scripts. A server that swapped in its own
 JavaScript would show up as a mismatch.
 
 It **does not**:
@@ -97,15 +99,23 @@ node scripts/verify-deployment.mjs https://keycrypt.example --manifest build-man
 
 `/.well-known/keycrypt-build.json` reports the deployment's version and build ID. The script:
 
-1. compares that build ID with the manifest's,
-2. fetches a few pages (`/`, `/auth/signin`, `/auth/signup`, `/vault/unlock`, `/offline`; change
-   them with `--pages /a,/b`), and collects every same-origin `/_next/static` script and script
-   preload,
-3. downloads each script, hashes it with SHA-256 and compares it with the manifest.
+1. compares that build ID with the manifest's;
+2. downloads **every file the manifest lists** by its path and hashes it with SHA-256. This is
+   what covers the code that handles your master password: the unlock and vault pages' chunks
+   (those pages redirect a signed-out visitor to sign in, so their HTML can't be fetched without
+   an account), the Argon2id worker, chunks loaded on demand, and the service worker;
+3. fetches the pages a signed-out visitor can load (`/`, `/auth/signin`, `/auth/signup`,
+   `/offline`, `/privacy`, `/terms`; change them with `--pages /a,/b`) and collects every
+   same-origin script and script preload they reference, which must all be in the manifest.
 
-It prints `MATCH` and exits 0 only if the build IDs agree and every script is in the manifest with
-the same hash; otherwise it lists each difference and exits 1. The script only reads the
-manifest file and makes `GET` requests; it needs no account.
+It reports three kinds of difference separately: **mismatched** (served, but with a different
+hash), **missing** (in the manifest, but not served) and **extra** (a page loads a script the
+manifest doesn't list). It prints `MATCH` and exits 0 only if the build IDs agree and there are
+none of these; otherwise it lists each one and exits 1. The script only reads the manifest file
+and makes `GET` requests; it needs no account.
+
+Manifests are format version 2 since the service worker was added; the script still reads
+version 1 manifests, which list `/_next/static` only.
 
 ## Building and checking it yourself
 

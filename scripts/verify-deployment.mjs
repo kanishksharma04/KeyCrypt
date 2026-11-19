@@ -1,17 +1,26 @@
 #!/usr/bin/env node
-// Check that a deployment serves the published build: fetch its pages, hash the
-// /_next/static scripts they load, and compare with a build manifest.
-// See docs/verifying-builds.md.
+// Check that a deployment serves the published build. See docs/verifying-builds.md.
 //
 //   node scripts/verify-deployment.mjs <url> [--manifest build-manifest.sha256.json]
-//                                      [--pages /,/auth/signin,/vault/unlock]
+//                                      [--pages /,/auth/signin,/offline]
 //
-// Exit code 0 when every script matches, 1 otherwise (or on errors).
+// 1. The build ID the deployment reports must be the manifest's.
+// 2. EVERY file the manifest lists (all of /_next/static, plus /sw.js) is
+//    downloaded by its path and hashed. That covers code no signed-out page
+//    references in its HTML: the vault and unlock pages' chunks, the Argon2id
+//    worker and anything loaded on demand.
+// 3. Each page in --pages is fetched, and every same-origin script it loads must
+//    be listed in the manifest.
+//
+// Exit code 0 only when nothing is mismatched, missing or extra; 1 otherwise.
 
 import { readFileSync } from "node:fs";
-import { assertManifest, compareWithManifest, scriptPaths, sha256 } from "./lib/build-verify.mjs";
+import { assertManifest, scriptPaths, sha256, verifyAgainstManifest } from "./lib/build-verify.mjs";
 
-const DEFAULT_PAGES = ["/", "/auth/signin", "/auth/signup", "/vault/unlock", "/offline"];
+// Pages a signed-out visitor can load. Signed-in pages (/vault/...) redirect to
+// sign-in, so their code is checked through step 2 instead.
+const DEFAULT_PAGES = ["/", "/auth/signin", "/auth/signup", "/offline", "/privacy", "/terms"];
+const CONCURRENCY = 8;
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(name);
@@ -35,9 +44,10 @@ const pages = arg("--pages", DEFAULT_PAGES.join(","))
 async function get(url) {
   const res = await fetch(url, {
     redirect: "follow",
+    cache: "no-store",
     headers: { "user-agent": "keycrypt-verify" },
   });
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res;
 }
 
@@ -57,46 +67,71 @@ try {
   failed = true;
 }
 
-// 2. Every script the pages load.
-const paths = new Set();
+// 2. Every file the manifest lists, fetched directly by path.
+const paths = Object.keys(manifest.files);
+const fetched = [];
+for (let i = 0; i < paths.length; i += CONCURRENCY) {
+  const batch = paths.slice(i, i + CONCURRENCY);
+  fetched.push(
+    ...(await Promise.all(
+      batch.map(async (path) => {
+        try {
+          const body = Buffer.from(await (await get(`${origin}${path}`)).arrayBuffer());
+          return { path, sha256: sha256(body) };
+        } catch (err) {
+          return { path, error: err.message };
+        }
+      })
+    ))
+  );
+}
+console.log(`  fetched ${fetched.length} files listed in the manifest`);
+
+// 3. The scripts each page loads must all be in the manifest.
+const pageScripts = [];
 for (const page of pages) {
   const url = new URL(page, origin).toString();
   try {
-    const html = await (await get(url)).text();
-    const found = scriptPaths(html, url);
-    console.log(`  ${page}: ${found.length} scripts`);
-    for (const p of found) paths.add(p);
+    const res = await get(url);
+    const finalUrl = res.url || url;
+    const found = scriptPaths(await res.text(), finalUrl);
+    const redirected = new URL(finalUrl).pathname !== new URL(url).pathname;
+    console.log(
+      `  ${page}: ${found.length} scripts` +
+        (redirected ? ` (redirected to ${new URL(finalUrl).pathname})` : "")
+    );
+    pageScripts.push(...found);
   } catch (err) {
-    console.log(`✗ ${err.message}`);
+    console.log(`✗ ${page}: ${err.message}`);
     failed = true;
   }
 }
 
-const fetched = [];
-for (const path of [...paths].sort()) {
-  try {
-    const body = Buffer.from(await (await get(`${origin}${path}`)).arrayBuffer());
-    fetched.push({ path, sha256: sha256(body) });
-  } catch (err) {
-    console.log(`✗ ${err.message}`);
-    failed = true;
+const result = verifyAgainstManifest({ fetched, pageScripts, manifest });
+
+if (result.mismatched.length) {
+  console.log(
+    `\nMismatched (${result.mismatched.length}): served, but different from the manifest`
+  );
+  for (const m of result.mismatched) {
+    console.log(`  ✗ ${m.path}: hash ${m.actual}, expected ${m.expected}`);
   }
 }
-
-const result = compareWithManifest(fetched, manifest);
-for (const m of result.mismatched)
-  console.log(`✗ ${m.path}: hash ${m.actual}, expected ${m.expected}`);
-for (const p of result.unknown) console.log(`✗ ${p}: not in the manifest`);
-
-if (fetched.length === 0) {
-  console.log("✗ no scripts found to check");
-  failed = true;
+if (result.missing.length) {
+  console.log(`\nMissing (${result.missing.length}): in the manifest, but not served`);
+  for (const m of result.missing) console.log(`  ✗ ${m.path}: ${m.error}`);
+}
+if (result.extra.length) {
+  console.log(`\nExtra (${result.extra.length}): loaded by a page, but not in the manifest`);
+  for (const p of result.extra) console.log(`  ✗ ${p}`);
 }
 if (!result.ok) failed = true;
 
+const total = paths.length;
 console.log(
   failed
-    ? `\nMISMATCH: ${result.matched.length} of ${fetched.length} scripts match the manifest.`
-    : `\nMATCH: all ${fetched.length} scripts match build ${manifest.buildId}.`
+    ? `\nMISMATCH: ${result.matched.length} of ${total} files match; ` +
+        `${result.mismatched.length} mismatched, ${result.missing.length} missing, ${result.extra.length} extra.`
+    : `\nMATCH: all ${total} files match build ${manifest.buildId}, and the pages load nothing else.`
 );
 process.exit(failed ? 1 : 0);

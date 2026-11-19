@@ -327,8 +327,10 @@ browser.
   records the master password or decrypted items the next time a user unlocks. Every web-based
   password manager has this limit. Self-hosting, reviewing changes, a committed lockfile with
   pinned versions, and an allow-list for dependency install scripts (`pnpm-workspace.yaml`)
-  reduce the risk; they don't remove it. Each release publishes SHA-256 hashes of the served
-  scripts, so anyone can check that a deployment serves the published build
+  reduce the risk; they don't remove it. Each release publishes SHA-256 hashes of every file in
+  `/_next/static` and of the service worker (`/sw.js`), and the verifier downloads each one by
+  path, including the unlock page's code and the Argon2id worker that no signed-out page
+  references, so anyone can check that a deployment serves the published build
   ([verifying builds](verifying-builds.md)); that catches a server serving different code, not a
   compromised build pipeline, and only for the responses the checker receives.
 - **A compromised device.** Malware, keyloggers, malicious browser extensions or someone with
