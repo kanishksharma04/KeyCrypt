@@ -1,12 +1,9 @@
 import { z } from "zod";
+import { strongPasswordRules } from "./password";
 
-const passwordRules = z
-  .string()
-  .min(12, "At least 12 characters")
-  .max(128, "Maximum 128 characters")
-  .regex(/[A-Z]/, "Must include an uppercase letter")
-  .regex(/[0-9]/, "Must include a number")
-  .regex(/[^a-zA-Z0-9]/, "Must include a special character");
+// Account passwords use the shared strength rule (src/schemas/password.ts), which is
+// async: parse signUpSchema and resetPasswordSchema with safeParseAsync.
+const passwordRules = strongPasswordRules;
 
 /**
  * Emails are trimmed and lower-cased, so an account's email matches however it

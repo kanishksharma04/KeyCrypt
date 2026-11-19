@@ -8,6 +8,8 @@ import { KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { setVaultKey } from "@/lib/crypto";
 import { isSameAsAccountPassword, PASSWORD_REUSE_ERROR } from "@/lib/password-reuse";
+import { PASSWORD_HINT } from "@/schemas/password";
+import { PasswordStrengthMeter } from "./password-strength-meter";
 import { masterPasswordSchema, type MasterPasswordInput } from "@/schemas/vault";
 import type { VaultMetaForUnlock } from "@/server/vault-actions";
 import { Button } from "@/components/ui/button";
@@ -31,6 +33,8 @@ interface RecoveryUnlockProps {
 export function RecoveryUnlock({ meta, userId, onCancel }: RecoveryUnlockProps) {
   const router = useRouter();
   const [recoveryKey, setRecoveryKey] = useState("");
+  // The typed new master password, for the strength meter (no watch(): React Compiler).
+  const [newMasterPassword, setNewMasterPassword] = useState("");
   const [keyAccepted, setKeyAccepted] = useState(false);
   const [error, setError] = useState<string>();
   const [awaitingConfirm, setAwaitingConfirm] = useState<MasterPasswordInput | null>(null);
@@ -151,9 +155,16 @@ export function RecoveryUnlock({ meta, userId, onCancel }: RecoveryUnlockProps) 
               id="newMasterPassword"
               type="password"
               autoComplete="new-password"
+              aria-describedby={errors.masterPassword ? "nmp-hint nmp-error" : "nmp-hint"}
               aria-invalid={!!errors.masterPassword}
-              {...register("masterPassword")}
+              {...register("masterPassword", {
+                onChange: (e) => setNewMasterPassword(e.target.value),
+              })}
             />
+            <PasswordStrengthMeter password={newMasterPassword} />
+            <p id="nmp-hint" className="text-muted-foreground text-xs">
+              {PASSWORD_HINT}
+            </p>
             <FieldError id="nmp-error" message={errors.masterPassword?.message} />
           </div>
           <div className="space-y-1.5">

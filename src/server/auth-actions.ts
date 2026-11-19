@@ -27,7 +27,7 @@ type ActionResult = { error: string } | { success: true; message?: string; email
 // ─── Sign Up ──────────────────────────────────────────────────────────────────
 
 export async function signUpAction(data: SignUpInput): Promise<ActionResult> {
-  const parsed = signUpSchema.safeParse(data);
+  const parsed = await signUpSchema.safeParseAsync(data);
   if (!parsed.success) {
     const first = parsed.error.issues[0];
     return { error: first?.message ?? "Invalid input" };
@@ -130,7 +130,7 @@ export async function forgotPasswordAction(data: ForgotPasswordInput): Promise<A
 // ─── Reset Password ───────────────────────────────────────────────────────────
 
 export async function resetPasswordAction(data: ResetPasswordInput): Promise<ActionResult> {
-  const parsed = resetPasswordSchema.safeParse(data);
+  const parsed = await resetPasswordSchema.safeParseAsync(data);
   if (!parsed.success) {
     const first = parsed.error.issues[0];
     return { error: first?.message ?? "Invalid input" };

@@ -1,13 +1,10 @@
 import { z } from "zod";
 import { parseTotpInput } from "@/lib/crypto";
+import { strongPasswordRules } from "./password";
 
-const masterPasswordRules = z
-  .string()
-  .min(12, "At least 12 characters")
-  .max(128, "Maximum 128 characters")
-  .regex(/[A-Z]/, "Must include an uppercase letter")
-  .regex(/[0-9]/, "Must include a number")
-  .regex(/[^a-zA-Z0-9]/, "Must include a special character");
+// The master password never reaches the server, so this browser-side check is the
+// only one: the shared strength rule (src/schemas/password.ts), parsed async.
+const masterPasswordRules = strongPasswordRules;
 
 export const masterPasswordSchema = z
   .object({

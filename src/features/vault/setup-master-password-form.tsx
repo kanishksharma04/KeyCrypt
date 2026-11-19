@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { masterPasswordSchema, type MasterPasswordInput } from "@/schemas/vault";
+import { PASSWORD_HINT } from "@/schemas/password";
 import { setupVaultAction } from "@/server/vault-actions";
 import { setVaultKey } from "@/lib/crypto";
 import { createVaultKeys } from "./vault-crypto";
@@ -144,12 +145,14 @@ export function SetupMasterPasswordForm({ userId }: { userId: string }) {
             id="masterPassword"
             type="password"
             autoComplete="new-password"
-            placeholder="12+ chars, uppercase, number, symbol"
-            aria-describedby={errors.masterPassword ? "mp-error" : undefined}
+            aria-describedby={errors.masterPassword ? "mp-hint mp-error" : "mp-hint"}
             aria-invalid={!!errors.masterPassword}
             {...register("masterPassword", masterPasswordRegister)}
           />
           <PasswordStrengthMeter password={masterPassword} />
+          <p id="mp-hint" className="text-muted-foreground text-xs">
+            {PASSWORD_HINT}
+          </p>
           <FieldError id="mp-error" message={errors.masterPassword?.message} />
         </div>
 

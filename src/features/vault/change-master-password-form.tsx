@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff, Loader2, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { changeMasterPasswordSchema, type ChangeMasterPasswordInput } from "@/schemas/vault";
+import { PASSWORD_HINT } from "@/schemas/password";
 import { changeMasterPassword } from "./change-master-password";
 import { PasswordStrengthMeter } from "./password-strength-meter";
 import { Button } from "@/components/ui/button";
@@ -170,9 +171,7 @@ export function ChangeMasterPasswordForm() {
           </div>
           <PasswordStrengthMeter password={newPassword} />
           <FieldError id="cmp-new-error" message={errors.newPassword?.message} />
-          <p className="text-muted-foreground text-xs">
-            Min 12 characters — must include uppercase, number, and symbol.
-          </p>
+          <p className="text-muted-foreground text-xs">{PASSWORD_HINT}</p>
         </div>
 
         <div className="space-y-1">

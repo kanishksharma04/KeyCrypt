@@ -351,7 +351,11 @@ browser.
   unlocking the live vault, not from opening those copies. There is no way to rotate the vault
   key yet.
 - **Weak master passwords.** Argon2id slows offline guessing but can't save a password that's in
-  a wordlist. The setup and change forms show a strength meter (zxcvbn), but the user chooses.
+  a wordlist. Every password a person chooses (account and master) must be at least 12 characters
+  and rated Strong by zxcvbn (`src/schemas/password.ts`; the server re-checks account passwords),
+  with no character-class rules, so "Password123!" is refused and a long passphrase is accepted.
+  zxcvbn can still overrate a password that is personal but not in its dictionaries, and the
+  master-password check runs only in the browser, so a modified client could skip it.
 - **Metadata analysis.** Item types, counts, sizes, timestamps, favourites, folder membership and
   the activity log (IP addresses, browsers) are visible to the server, as listed above.
 - **The offline copy on a device someone else controls.** If a device is lost before the

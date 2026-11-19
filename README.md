@@ -120,7 +120,7 @@ The vault key exists only in this page's memory. It is never written to disk or 
 
 ### Authentication
 
-- Email + password sign-up with optional email verification
+- Email + password sign-up with optional email verification. Account and master passwords must be at least 12 characters and rated Strong by zxcvbn (no uppercase/digit/symbol rules), so a long passphrase works and "Password123!" doesn't
 - Optional two-factor sign-in (TOTP authenticator app, 10 one-time backup codes)
 - Passkeys (WebAuthn): add them in Settings → Passkeys and choose "Sign in with a passkey" on the sign-in page. Signing in with a passkey doesn't unlock the vault by itself.
 - **Unlock with passkey (optional, WebAuthn PRF)**: in Settings → Passkeys, "Use to unlock vault" wraps your vault key under a key derived in the browser from the passkey's PRF output (`src/lib/crypto/prf.ts`); the unlock page then offers "Unlock with passkey". Your master password always keeps working. It needs a browser and passkey with PRF support (recent Chrome/Edge/Safari with platform or synced passkeys; not every security key or browser). A synced passkey can unlock your vault wherever it syncs, so your vault is then also protected by that passkey provider's account. See the threat model. Passkeys are bound to the app's host (`NEXT_PUBLIC_APP_URL`), so they don't work on preview URLs

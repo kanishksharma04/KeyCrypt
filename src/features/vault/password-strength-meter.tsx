@@ -8,8 +8,8 @@ import {
 } from "@/lib/crypto";
 import { cn } from "@/lib/utils";
 
-// The one strength meter for typed passwords (master password setup and
-// change, and a login's password). Scores come from the shared estimatePasswordStrength in
+// The one strength meter for typed passwords (account password at sign-up and
+// reset, master password setup, change and recovery, and a login's password). Scores come from the shared estimatePasswordStrength in
 // @/lib/crypto, the same function vault health uses.
 
 const BAR_COLORS = ["bg-destructive", "bg-orange-500", "bg-yellow-500", "bg-emerald-500"] as const;

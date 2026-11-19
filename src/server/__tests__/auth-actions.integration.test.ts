@@ -7,6 +7,7 @@ import {
   signUpAction,
   verifyEmailAction,
 } from "@/server/auth-actions";
+import { WEAK_PASSWORD_MESSAGE } from "@/schemas/password";
 
 // Emails are matched without regard to case: "Alice@x.com" and "alice@x.com"
 // are the same account. New addresses are stored lower-cased; accounts stored
@@ -91,5 +92,55 @@ describe("auth actions: email capitalisation", () => {
       confirmPassword: NEW_PASSWORD,
     });
     expect(result).toEqual({ error: "Invalid or expired reset link. Request a new one." });
+  });
+});
+
+describe("auth actions: password strength", () => {
+  it("refuses a weak sign-up password even though it has every character class", async () => {
+    const result = await signUpAction({
+      name: "Weak",
+      email: "weak@test.local",
+      password: "Password123!",
+      confirmPassword: "Password123!",
+    });
+    expect(result).toEqual({ error: WEAK_PASSWORD_MESSAGE });
+    expect(await db.user.count()).toBe(0);
+  });
+
+  it("accepts a long passphrase without uppercase letters, digits or symbols", async () => {
+    const passphrase = "correct horse battery staple tram";
+    expect(
+      await signUpAction({
+        name: "Phrase",
+        email: "phrase@test.local",
+        password: passphrase,
+        confirmPassword: passphrase,
+      })
+    ).toMatchObject({ success: true });
+    const user = await db.user.findUniqueOrThrow({ where: { email: "phrase@test.local" } });
+    expect(await verifyPassword(passphrase, user.passwordHash ?? "")).toBe(true);
+  });
+
+  it("refuses a weak password on reset and keeps the old one", async () => {
+    const user = await db.user.create({
+      data: {
+        email: "grace@test.local",
+        passwordHash: await hashPassword(PASSWORD),
+        emailVerified: new Date(),
+      },
+    });
+    await forgotPasswordAction({ email: "grace@test.local" });
+    const token = await tokenFor("reset", "grace@test.local");
+
+    const result = await resetPasswordAction({
+      email: "grace@test.local",
+      token,
+      password: "Password123!",
+      confirmPassword: "Password123!",
+    });
+    expect(result).toEqual({ error: WEAK_PASSWORD_MESSAGE });
+    const after = await db.user.findUniqueOrThrow({ where: { id: user.id } });
+    expect(await verifyPassword(PASSWORD, after.passwordHash ?? "")).toBe(true);
+    expect(after.tokenVersion).toBe(0);
   });
 });

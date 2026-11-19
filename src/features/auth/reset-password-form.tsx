@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { resetPasswordAction } from "@/server/auth-actions";
 import { resetPasswordSchema, type ResetPasswordInput } from "@/schemas/auth";
+import { PASSWORD_HINT } from "@/schemas/password";
+import { PasswordStrengthMeter } from "@/features/vault/password-strength-meter";
 import { FieldError } from "./field-error";
 
 interface Props {
@@ -21,6 +23,8 @@ export function ResetPasswordForm({ email, token }: Props) {
   const router = useRouter();
   const [serverError, setServerError] = useState<string>();
   const [success, setSuccess] = useState(false);
+  // The typed password, for the strength meter (no watch(): React Compiler).
+  const [password, setPassword] = useState("");
   const [isPending, startTransition] = useTransition();
 
   const {
@@ -86,10 +90,11 @@ export function ResetPasswordForm({ email, token }: Props) {
           autoComplete="new-password"
           aria-describedby="password-hint password-error"
           aria-invalid={!!errors.password}
-          {...register("password")}
+          {...register("password", { onChange: (e) => setPassword(e.target.value) })}
         />
+        <PasswordStrengthMeter password={password} />
         <p id="password-hint" className="text-muted-foreground text-xs">
-          Min 12 chars, uppercase, number, and special character.
+          {PASSWORD_HINT}
         </p>
         <FieldError id="password-error" message={errors.password?.message} />
       </div>

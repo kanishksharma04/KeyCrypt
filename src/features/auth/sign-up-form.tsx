@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input";
 import { WhyTwoPasswords } from "@/components/shared/why-two-passwords";
 import { signUpAction } from "@/server/auth-actions";
 import { signUpSchema, type SignUpInput } from "@/schemas/auth";
+import { PASSWORD_HINT } from "@/schemas/password";
+import { PasswordStrengthMeter } from "@/features/vault/password-strength-meter";
 import { FieldError } from "./field-error";
 
 export function SignUpForm() {
@@ -19,6 +21,8 @@ export function SignUpForm() {
   const [success, setSuccess] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // The typed password, for the strength meter (no watch(): React Compiler).
+  const [password, setPassword] = useState("");
   const [isPending, startTransition] = useTransition();
 
   const {
@@ -124,7 +128,7 @@ export function SignUpForm() {
             className="pr-9"
             aria-describedby="password-hint password-error"
             aria-invalid={!!errors.password}
-            {...register("password")}
+            {...register("password", { onChange: (e) => setPassword(e.target.value) })}
           />
           <button
             type="button"
@@ -139,8 +143,9 @@ export function SignUpForm() {
             )}
           </button>
         </div>
+        <PasswordStrengthMeter password={password} />
         <p id="password-hint" className="text-muted-foreground text-xs">
-          Min 12 chars, including uppercase, number, and special character.
+          {PASSWORD_HINT}
         </p>
         <FieldError id="password-error" message={errors.password?.message} />
       </div>

@@ -64,7 +64,10 @@ and decryption happens in the browser.
   Browser-side flows live in `src/features/vault/vault-crypto.ts`.
 - **Password strength / breaches**: `estimatePasswordStrength` (`@/lib/crypto`) is the one
   strength function for typed passwords; it uses zxcvbn (`@zxcvbn-ts/*`, lazy-loaded via
-  `loadPasswordStrengthEstimator()`) and a character-class estimate until it loads. The opt-in
+  `loadPasswordStrengthEstimator()`) and a character-class estimate until it loads. Chosen
+  passwords (account and master) use `strongPasswordRules` (`src/schemas/password.ts`): 12–128
+  characters and level 3 ("Strong"), no character-class rules. The check is async (it waits for
+  zxcvbn), so those schemas are parsed with `safeParseAsync`. The opt-in
   breached-password check (`countPasswordBreaches`, `src/lib/crypto/breach.ts`) sends only the
   first 5 hex chars of each SHA-1 to `api.pwnedpasswords.com/range/` (with `Add-Padding`) from
   the browser, the only external origin in the CSP `connect-src`.
