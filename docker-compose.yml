@@ -1,5 +1,7 @@
 # Self-hosted KeyCrypt: the app plus PostgreSQL 16.
 #
+# Full guide (HTTPS, reverse proxies, backups, upgrades): docs/self-hosting.md
+#
 #   1. Put the secrets in a .env file next to this one (see README → Self-hosting):
 #        AUTH_SECRET=<openssl rand -base64 32>
 #        POSTGRES_PASSWORD=<a long random password>
@@ -56,6 +58,13 @@ services:
       OPERATOR_NAME: ${OPERATOR_NAME:-}
       # Optional: 1 on a public demo (a "don't store real passwords" banner on every page).
       DEMO_MODE: ${DEMO_MODE:-}
+      # Optional: the one header your reverse proxy sets to the client's IP (e.g. x-real-ip).
+      # See docs/self-hosting.md; without it a client can choose the IP rate limits see.
+      TRUSTED_IP_HEADER: ${TRUSTED_IP_HEADER:-}
+      # Optional: authorises GET /api/cron/prune-audit from your own scheduler.
+      CRON_SECRET: ${CRON_SECRET:-}
+      # Optional: 1 to skip `prisma migrate deploy` at start-up (you run migrations yourself).
+      SKIP_MIGRATIONS: ${SKIP_MIGRATIONS:-0}
       UPSTASH_REDIS_REST_URL: ${UPSTASH_REDIS_REST_URL:-}
       UPSTASH_REDIS_REST_TOKEN: ${UPSTASH_REDIS_REST_TOKEN:-}
       SMTP_HOST: ${SMTP_HOST:-}
@@ -63,6 +72,8 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
+    # Behind a reverse proxy on the same host, set APP_PORT=127.0.0.1:3000 so only the proxy
+    # can reach the app (docs/self-hosting.md).
     ports:
       - "${APP_PORT:-3000}:3000"
     # Healthy once migrations have run and the server answers.

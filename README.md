@@ -333,6 +333,10 @@ image has its own). See [docs/verifying-builds.md](docs/verifying-builds.md).
 
 ## Self-hosting with Docker
 
+**Step-by-step guide:** [docs/self-hosting.md](docs/self-hosting.md) covers HTTPS with Caddy,
+Traefik or nginx, the client-IP header, every setting, scheduled jobs, backups and restores
+(`scripts/backup.sh`, `scripts/restore.sh`) and upgrades. The summary:
+
 Each release publishes a multi-arch image (`linux/amd64`, `linux/arm64`) to GitHub Container
 Registry: **`ghcr.io/kanishksharma04/keycrypt`**, tagged with the version (`0.3.0`, `0.3`) and
 `latest`, with build provenance and an SBOM attached
@@ -394,9 +398,13 @@ Things to know:
   itself, at most once a day, when an event is logged. To prune on a fixed schedule instead, set
   `CRON_SECRET` and call `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/prune-audit`
   from cron.
-- **Backups**: the database lives in the `pgdata` volume. Back it up (`pg_dump`) and keep
-  encrypted exports (Settings → Export). The operator can't decrypt vaults, so neither can a
-  backup.
+- **Backups**: the database lives in the `pgdata` volume. `scripts/backup.sh` writes a gzipped,
+  timestamped `pg_dump` and keeps the newest 14; `scripts/restore.sh` restores one in a single
+  transaction (see the guide). Keep `.env` too, and encrypted exports (Settings → Export). The
+  operator can't decrypt vaults, so neither can a backup.
+- **Behind a reverse proxy**, set `TRUSTED_IP_HEADER` to the header the proxy overwrites with the
+  client IP (e.g. `x-real-ip`) and `APP_PORT=127.0.0.1:3000`, or clients can choose the IP that
+  rate limits see.
 - **Updating**: `docker compose pull && docker compose up -d --wait` (or, if you build from
   source, `git pull && docker compose up -d --build --wait`). New migrations are applied when the
   container starts (`SKIP_MIGRATIONS=1` turns that off). Take a backup first.
