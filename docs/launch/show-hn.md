@@ -1,15 +1,26 @@
 # Launch drafts (not posted)
 
-Drafts for you to edit. Nothing here has been posted anywhere. Check every claim against the
-current release before posting, and fill in the bracketed parts.
+Drafts for you to edit. Nothing here has been posted anywhere. They describe v0.3.0; check every
+claim against the release on the day, and fill in the bracketed parts.
 
 Before posting:
 
-- [ ] A release (e.g. v0.3.0) is tagged, its GitHub Release has `build-manifest.sha256.json`, and
-      the Docker image is on GHCR.
-- [ ] The demo instance is up, and you're comfortable with strangers creating accounts on it (or
-      link only the repo).
-- [ ] `/.well-known/security.txt` and SECURITY.md are current.
+- [x] v0.3.0 is tagged and its GitHub Release has `build-manifest.sha256.json`.
+- [ ] The Docker image `ghcr.io/kanishksharma04/keycrypt:0.3.0` is on GHCR (amd64 and arm64).
+- [ ] `pnpm verify:deployment https://keycrypt-woad.vercel.app` matches the release manifest.
+      **It doesn't yet:** Vercel's build of the tagged commit produces different chunk files from
+      the GitHub Actions build that made the manifest (checked on v0.3.0: 80 missing, 22 extra).
+      Until builds are reproducible across both, don't claim the demo verifies; self-hosters can
+      still verify a build they made themselves.
+- [ ] The demo has your operator name and contact (`OPERATOR_NAME`, `OPERATOR_CONTACT`) on
+      `/terms` and `/privacy`. It already shows the demo banner and is invite-only, so strangers
+      can't create accounts; link the repo, not the demo, unless you hand out the invite code.
+- [ ] Model training is off for the Vercel team hosting the demo (Team Settings → Model Training;
+      the Hobby plan has it on by default).
+- [x] `/.well-known/security.txt` (expires 2027-11-14) and SECURITY.md are current, and GitHub
+      private vulnerability reporting is on, so the contact link works.
+- [ ] You ran the sign-in checklist from CLAUDE.md by hand on the demo after the Auth.js upgrade.
+- [ ] You added real resource figures to the r/selfhosted post (idle RAM, image size).
 - [ ] You have a few hours free to answer comments.
 
 ---
@@ -33,17 +44,22 @@ Before posting:
 > ciphertexts between items. There's a recovery key (HKDF-wrapped copy of the vault key),
 > optional passkey sign-in and passkey unlock (WebAuthn PRF), read-only sharing between users
 > (ECDH P-256), TOTP, a browser extension, and an installable offline read-only copy.
-> I wrote up how it works in plain English here: [link to docs/blog/how-keycrypt-encrypts-your-vault.md]
+> I wrote up how it works in plain English here:
+> https://github.com/kanishksharma04/KeyCrypt/blob/main/docs/blog/how-keycrypt-encrypts-your-vault.md
 >
 > What it isn't: it hasn't been audited, it has one maintainer, and there's no native mobile app.
 > Like every web-based password manager, it trusts the JavaScript the server sends. Each release
-> publishes SHA-256 hashes of the served scripts with a script to check a deployment against
-> them, but that doesn't help if the build itself is compromised. The threat model lists
-> what's not covered, including rollback of items by a malicious server.
+> publishes SHA-256 hashes of every file the app serves (all of `/_next/static`, including the
+> unlock page's code and the Argon2id worker, plus the service worker), and a script downloads
+> each one from a deployment and compares them. That shows a server is serving the published
+> build; it doesn't help if the build itself is compromised. The threat model lists what's not
+> covered, including rollback of items by a malicious server, shares whose sender isn't
+> authenticated, and the vault key not being rotated when you change your master password.
 >
 > For reviewers there's a review pack with invariants, data flows and deterministic test vectors
-> for every construction: [link to docs/security-review.md]. I'd especially like feedback on the
-> key hierarchy and the sharing design.
+> for every construction:
+> https://github.com/kanishksharma04/KeyCrypt/blob/main/docs/security-review.md. I'd especially
+> like feedback on the key hierarchy and the sharing design.
 >
 > Why build another one? I wanted something small enough to read in an afternoon and run on a
 > cheap VPS, with the design written down. Happy to answer questions.
@@ -52,10 +68,13 @@ Before posting:
 
 - HN dislikes marketing language; keep "first", "most secure", "military-grade" out.
 - Expect: "why not Bitwarden/Vaultwarden?" Answer with who KeyCrypt is for (small, readable,
-  self-hostable) and a factual comparison, without knocking them.
+  self-hostable) and the sourced comparison in `docs/positioning.md`, without knocking them.
 - Expect: "web crypto is broken because the server serves the JS". Agree, point to the threat
-  model and build verification, and don't oversell it.
-- Don't post the demo URL if sign-ups there would cost you money or moderation time.
+  model and build verification, and don't oversell it: verification shows what _you_ were served
+  when you checked, not what someone else gets.
+- Expect questions about the two passwords (account and master). ADR 0001 explains why, and
+  passkeys can replace both for everyday use.
+- The demo is invite-only. Link the repo; if you link the demo, say sign-ups need an invite.
 
 ---
 
@@ -74,24 +93,32 @@ Before posting:
 >
 > **Running it**
 >
-> ```yaml
-> # docker-compose.yml from the repo; put AUTH_SECRET and POSTGRES_PASSWORD in .env
+> ```bash
+> # docker-compose.yml from the repo; AUTH_SECRET and POSTGRES_PASSWORD in .env
 > docker compose up -d --wait
 > ```
+>
+> There's a step-by-step guide covering HTTPS with Caddy, Traefik or nginx, every setting,
+> backups and upgrades: https://github.com/kanishksharma04/KeyCrypt/blob/main/docs/self-hosting.md
 >
 > - Image: `ghcr.io/kanishksharma04/keycrypt` (amd64 and arm64; tags `0.3.0`, `0.3`, `latest`),
 >   with provenance and an SBOM attached.
 > - Needs PostgreSQL 16 (bundled in the compose file). Migrations run when the container starts.
+> - Resource use: [idle RAM of the app container] and [image size], plus PostgreSQL. Argon2id
+>   runs in the browser, so unlocking costs the server nothing.
 > - HTTPS is required beyond localhost (browsers only allow Web Crypto on secure origins), so put
->   it behind Caddy/Traefik/nginx.
-> - Single container is fine; rate limits are in memory unless you add Upstash.
+>   it behind a reverse proxy. Set `TRUSTED_IP_HEADER` to the header your proxy overwrites with
+>   the client IP, so rate limits see real addresses (the guide has config for all three).
+> - For a family or private instance, `SIGNUPS=invite` (with an invite code) or `SIGNUPS=closed`.
+> - Single container is fine; rate limits are kept in memory (bounded) unless you add Upstash.
 > - No telemetry, no analytics. The only outbound request is the opt-in Have I Been Pwned check
 >   (k-anonymity, first 5 hex chars of a SHA-1).
 >
 > **What you get:** logins (with password history and TOTP), notes, API keys, Wi-Fi passwords,
-> authenticator codes, SSH keys, payment cards, identities; folders; encrypted export and imports
-> from Bitwarden, 1Password, LastPass and Chrome; passkeys; read-only sharing; a browser extension
-> (Chrome/Firefox); an installable offline read-only copy.
+> authenticator codes, SSH keys, payment cards, identities; folders; Trash; encrypted export and
+> imports from Bitwarden, 1Password, LastPass and Chrome; passkeys; read-only sharing; a browser
+> extension (Chrome/Firefox, built for your own server's URL for now); an installable offline
+> read-only copy.
 >
 > **Security model:** everything is encrypted in the browser (Argon2id → wrapped AES-256-GCM
 > vault key; item names encrypted too). The server, and you as its operator, can't read vaults,
@@ -99,13 +126,15 @@ Before posting:
 > recovery key. It's not audited and has one maintainer, so weigh that before moving your main
 > vault. The threat model is in the repo, including what it doesn't cover.
 >
-> **Backups:** `pg_dump` the database volume, and keep encrypted exports.
+> **Backups:** `scripts/backup.sh` writes a gzipped, timestamped `pg_dump` and keeps the newest 14;
+> `scripts/restore.sh` restores one in a single transaction. Keep your `.env` too, and have users
+> keep encrypted exports.
 >
 > Repo: https://github.com/kanishksharma04/KeyCrypt. Feedback and issues welcome, especially from
 > anyone who runs it behind an unusual reverse proxy.
 
 **Notes for you:**
 
-- r/selfhosted asks for clear install steps and resource use; add RAM/CPU figures from your own
-  instance ([idle memory], [image size]) before posting.
+- r/selfhosted asks for clear install steps and resource use; replace the bracketed figures with
+  numbers from your own instance (`docker image ls`, `docker stats --no-stream`) before posting.
 - Check the subreddit's current self-promotion rules on the day.
