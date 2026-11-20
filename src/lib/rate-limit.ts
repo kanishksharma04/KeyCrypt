@@ -20,18 +20,58 @@ interface RateLimitRecord {
   resetAt: number;
 }
 
+// Bounded: every new IP or email adds a key, so without clean-up a long-running
+// server (the default single Docker container) would grow without limit.
+//
+// - Expired records are swept at most once per MEMORY_SWEEP_INTERVAL_MS, during calls.
+// - The map holds at most MEMORY_STORE_MAX_KEYS keys. When it is full, expired
+//   records go first, then the least recently used. A Map iterates in insertion
+//   order, and every call re-inserts its key, so the first key is the one used
+//   longest ago. Least recently used (not oldest) matters: an attacker flooding
+//   unique keys keeps touching their own per-IP key, so it is never the one evicted.
+
+/** Most keys the in-memory store keeps. */
+export const MEMORY_STORE_MAX_KEYS = 50_000;
+/** How often, at most, expired records are swept. */
+export const MEMORY_SWEEP_INTERVAL_MS = 60_000;
+
 const memoryStore = new Map<string, RateLimitRecord>();
+let lastSweepAt = 0;
+
+function sweepExpired(now: number): void {
+  for (const [key, record] of memoryStore) {
+    if (record.resetAt <= now) memoryStore.delete(key);
+  }
+  lastSweepAt = now;
+}
+
+/** Make room for one more key: drop expired records, then the least recently used. */
+function makeRoom(now: number): void {
+  if (memoryStore.size < MEMORY_STORE_MAX_KEYS) return;
+  sweepExpired(now);
+  while (memoryStore.size >= MEMORY_STORE_MAX_KEYS) {
+    const leastRecent = memoryStore.keys().next();
+    if (leastRecent.done) break;
+    memoryStore.delete(leastRecent.value);
+  }
+}
 
 function isRateLimitedInMemory(key: string, maxRequests: number, windowMs: number): boolean {
   const now = Date.now();
+  if (now - lastSweepAt >= MEMORY_SWEEP_INTERVAL_MS) sweepExpired(now);
+
   const record = memoryStore.get(key);
+  // Re-insert on every call so the map stays in least-recently-used order.
+  memoryStore.delete(key);
 
   if (!record || record.resetAt <= now) {
+    makeRoom(now);
     memoryStore.set(key, { count: 1, resetAt: now + windowMs });
     return false;
   }
 
   record.count += 1;
+  memoryStore.set(key, record);
   return record.count > maxRequests;
 }
 
@@ -136,4 +176,10 @@ export function resetRateLimitStateForTests(): void {
   warnedAboutFallback = false;
   upstashLimiters.clear();
   memoryStore.clear();
+  lastSweepAt = 0;
+}
+
+/** Test-only: how many keys the in-memory store holds, and whether it holds `key`. */
+export function memoryStoreStateForTests(key?: string): { size: number; has: boolean } {
+  return { size: memoryStore.size, has: key !== undefined && memoryStore.has(key) };
 }

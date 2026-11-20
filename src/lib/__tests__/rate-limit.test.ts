@@ -12,7 +12,14 @@ vi.mock("@upstash/ratelimit", () => {
 });
 vi.mock("@upstash/redis", () => ({ Redis: class {} }));
 
-import { isRateLimited, rateLimiters, resetRateLimitStateForTests } from "../rate-limit";
+import {
+  isRateLimited,
+  MEMORY_STORE_MAX_KEYS,
+  MEMORY_SWEEP_INTERVAL_MS,
+  memoryStoreStateForTests,
+  rateLimiters,
+  resetRateLimitStateForTests,
+} from "../rate-limit";
 
 beforeEach(() => {
   resetRateLimitStateForTests();
@@ -72,6 +79,81 @@ describe("in-memory fallback (no Upstash env)", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await isRateLimited("k", 5, 60_000);
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("in-memory store stays bounded", () => {
+  const T0 = new Date("2026-11-20T12:00:00Z").getTime();
+
+  it("sweeps expired records at most once a minute, during calls", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    for (let i = 0; i < 100; i++) await isRateLimited(`short:${i}`, 5, 10_000);
+    await isRateLimited("long", 5, 60 * 60_000);
+    expect(memoryStoreStateForTests().size).toBe(101);
+
+    // Expired, but less than a minute since the last sweep: still held.
+    vi.setSystemTime(T0 + 30_000);
+    await isRateLimited("probe-1", 5, 60 * 60_000);
+    expect(memoryStoreStateForTests().size).toBe(102);
+
+    // A minute on, the next call sweeps every expired record and keeps the live ones.
+    vi.setSystemTime(T0 + MEMORY_SWEEP_INTERVAL_MS);
+    await isRateLimited("probe-2", 5, 60 * 60_000);
+    expect(memoryStoreStateForTests().size).toBe(3);
+    expect(memoryStoreStateForTests("long").has).toBe(true);
+    expect(memoryStoreStateForTests("short:0").has).toBe(false);
+  });
+
+  it("never holds more than MEMORY_STORE_MAX_KEYS keys under a flood of unique keys", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    for (let i = 0; i < MEMORY_STORE_MAX_KEYS + 500; i++) {
+      await isRateLimited(`flood:${i}`, 5, 60 * 60_000);
+    }
+    expect(memoryStoreStateForTests().size).toBe(MEMORY_STORE_MAX_KEYS);
+    // The least recently used keys went first.
+    expect(memoryStoreStateForTests("flood:0").has).toBe(false);
+    expect(memoryStoreStateForTests(`flood:${MEMORY_STORE_MAX_KEYS + 499}`).has).toBe(true);
+  });
+
+  it("drops expired records before live ones when full", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    await isRateLimited("live-first", 5, 60 * 60_000);
+    for (let i = 0; i < MEMORY_STORE_MAX_KEYS - 1; i++) {
+      await isRateLimited(`short:${i}`, 5, 1_000);
+    }
+    // Within a minute, so no periodic sweep; the store is full of mostly expired records.
+    vi.setSystemTime(T0 + 5_000);
+    await isRateLimited("newcomer", 5, 60 * 60_000);
+    expect(memoryStoreStateForTests("live-first").has).toBe(true);
+    expect(memoryStoreStateForTests("newcomer").has).toBe(true);
+    expect(memoryStoreStateForTests().size).toBe(2);
+  });
+
+  it("keeps a key that is still being used when a flood fills the store", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    // An attacker's own per-IP key, blocked, then a flood of unique email keys
+    // (each attempt also touches the IP key). The IP key must survive, so the
+    // flood can't be used to reset its own limit.
+    for (let i = 0; i < 6; i++) await isRateLimited("signin:attacker", 5, 15 * 60_000);
+    for (let i = 0; i < MEMORY_STORE_MAX_KEYS + 10; i++) {
+      await isRateLimited(`signin-email:${i}@x`, 10, 60 * 60_000);
+      if (i % 1000 === 0) await isRateLimited("signin:attacker", 5, 15 * 60_000);
+    }
+    expect(memoryStoreStateForTests("signin:attacker").has).toBe(true);
+    expect(await isRateLimited("signin:attacker", 5, 15 * 60_000)).toBe(true);
+  });
+
+  it("limits exactly as before for keys in the store", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    for (let i = 0; i < 1_000; i++) await isRateLimited(`other:${i}`, 5, 60_000);
+    const results = [];
+    for (let i = 0; i < 6; i++) results.push(await isRateLimited("k", 5, 60_000));
+    expect(results).toEqual([false, false, false, false, false, true]);
   });
 });
 
