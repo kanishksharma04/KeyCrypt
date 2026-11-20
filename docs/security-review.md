@@ -307,6 +307,14 @@ Accepted and documented in the threat model's
 - **Shared items**: the server chooses which public key it returns for an email; only an
   out-of-band fingerprint comparison rules out substitution. Revoking can't take back what the
   recipient already saw.
+- **Forged share senders**: nothing authenticates who sent a share (the ECDH exchange is
+  ephemeral and `ownerId` comes from the server), so a malicious server can plant a share that
+  claims any sender, with content of its choosing.
+- **Sign-in lockout**: the per-email sign-in limit counts attempts from every IP, so anyone who
+  knows an email can block that user's password sign-in (passkey sign-in still works).
+- **No vault-key rotation**: changing the master password re-wraps the same vault key, so an old
+  master password plus an old wrapped copy (backup, offline copy, leaked `VaultMeta` row) still
+  derives it.
 - **Metadata**: item types, counts, sizes, timestamps, folder membership, who shares with whom
   and the activity log (IP, browser) are visible to the server.
 - **Compromised device, phishing, weak master passwords, side channels in the browser.**

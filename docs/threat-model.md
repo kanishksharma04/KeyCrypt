@@ -383,6 +383,17 @@ browser.
   may already have seen or copied it. A shared copy is also a snapshot: if the owner changes the
   password and doesn't share again, the recipient keeps the old one. The server can withhold
   shares or keep serving a revoked one, as with items.
+- **A forged share sender.** A share proves who can read it, not who sent it: the ephemeral ECDH
+  exchange authenticates no sender, and `ownerId` is set by the server. A malicious or
+  compromised server can therefore create a `SharedItem` that claims to come from any user, with
+  content of its choosing (for example a login that points at a phishing site), and the
+  recipient's browser can't tell it from a real share. The fingerprint comparison checks the
+  recipient's key, not the sender. See "Future work".
+- **Locking someone out of password sign-in.** The per-email sign-in limit (10 attempts per hour)
+  counts every attempt for that email from any IP address, so anyone who knows a user's email can
+  keep that user's password sign-in blocked by sending wrong passwords. It stops guessing, not
+  access to the vault, and passkey sign-in (limited per IP, not per email) still works. See
+  "Future work".
 - **Who shares with whom.** Sharing metadata (the two accounts, the item, its type and the time)
   is visible to the server, and the recipient lookup tells a signed-in user whether an email
   belongs to an account with sharing on (rate limited).
@@ -398,6 +409,15 @@ browser.
   a list of the vault's items (id, type, version and the metadata above) signed or MACed with a key
   derived from the vault key and checked by the browser on every load. Until then, those attacks
   are not covered.
+- **Rotating the vault key.** A "rotate vault key" action that re-encrypts every item and folder
+  name and the sharing private key under a new random vault key, and replaces the
+  master-password, recovery and passkey wraps, so an old master password plus an old wrapped copy
+  stops working.
+- **Signed shares.** A signing key next to each user's sharing key pair, so a recipient can check
+  who sent a share, with both public keys covered by the fingerprint.
+- **A softer sign-in limit.** Counting per email and IP together, with a much higher ceiling per
+  email across all IPs, so one person can't lock another out while distributed guessing is still
+  stopped.
 
 ## Reporting
 
