@@ -32,6 +32,9 @@ interface RateLimitRecord {
 
 /** Most keys the in-memory store keeps. */
 export const MEMORY_STORE_MAX_KEYS = 50_000;
+
+/** Sign-in attempts allowed per account email per hour, across all IPs. */
+export const SIGN_IN_EMAIL_LIMIT_PER_HOUR = 100;
 /** How often, at most, expired records are swept. */
 export const MEMORY_SWEEP_INTERVAL_MS = 60_000;
 
@@ -153,9 +156,18 @@ const HOUR = 60 * MINUTE;
 export const rateLimiters = {
   /** 5 sign-in attempts per IP per 15 minutes */
   signIn: (ip: string) => isRateLimited(`signin:${ip}`, 5, 15 * MINUTE),
-  /** 10 sign-in attempts per account email per hour (across all IPs) */
+  /** 10 sign-in attempts per account email from one IP per 15 minutes */
+  signInEmailIp: (email: string, ip: string) =>
+    isRateLimited(`signin-email-ip:${email.trim().toLowerCase()}|${ip}`, 10, 15 * MINUTE),
+  /**
+   * 100 sign-in attempts per account email per hour, across all IPs: stops
+   * guessing spread over many addresses. High enough that one IP (5 attempts
+   * per 15 minutes, so at most 20 an hour) can't use it to lock the account
+   * out; src/lib/authorize-credentials.ts only counts attempts the per-IP
+   * limits let through.
+   */
   signInEmail: (email: string) =>
-    isRateLimited(`signin-email:${email.trim().toLowerCase()}`, 10, HOUR),
+    isRateLimited(`signin-email:${email.trim().toLowerCase()}`, SIGN_IN_EMAIL_LIMIT_PER_HOUR, HOUR),
   /** 3 sign-up attempts per IP per hour */
   signUp: (ip: string) => isRateLimited(`signup:${ip}`, 3, HOUR),
   /** 5 account-password confirmations (re-auth) per user per 15 minutes */

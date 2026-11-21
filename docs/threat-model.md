@@ -195,8 +195,10 @@ sharing: item key (random, per share) ──► one shared copy; ECDH P-256(ephe
   Adding or removing one needs a recent account-password confirmation. **Passkey sign-in never
   touches the vault key**: after a passkey sign-in the vault is still locked. A passkey unlocks the
   vault only if it was separately enrolled for that (PRF, below).
-- **Rate limits**: per IP and per email on sign-in, per IP on passkey sign-in, and per user on
-  re-authentication and 2FA codes (`src/lib/rate-limit.ts`).
+- **Rate limits**: on sign-in, checked in order: 5 attempts per IP per 15 minutes, 10 per email from
+  one IP per 15 minutes, and 100 per email per hour across all IPs. An attempt a stricter limit
+  refused never counts toward the next, so one IP can't fill the per-email ceiling. Also per IP on
+  passkey sign-in, and per user on re-authentication and 2FA codes (`src/lib/rate-limit.ts`).
 
 ### Exports
 
@@ -389,11 +391,12 @@ browser.
   content of its choosing (for example a login that points at a phishing site), and the
   recipient's browser can't tell it from a real share. The fingerprint comparison checks the
   recipient's key, not the sender. See "Future work".
-- **Locking someone out of password sign-in.** The per-email sign-in limit (10 attempts per hour)
-  counts every attempt for that email from any IP address, so anyone who knows a user's email can
-  keep that user's password sign-in blocked by sending wrong passwords. It stops guessing, not
-  access to the vault, and passkey sign-in (limited per IP, not per email) still works. See
-  "Future work".
+- **Locking someone out of password sign-in, with many IP addresses.** The per-email ceiling (100
+  attempts per hour across all IPs) only counts attempts the per-IP limits let through, so one
+  address adds at most 20 an hour and can't lock anyone out. Someone with five or more addresses
+  working together for the whole hour can still block a user's password sign-in by sending wrong
+  passwords. It stops guessing, not access to the vault, and passkey sign-in (limited per IP, not
+  per email) still works.
 - **Who shares with whom.** Sharing metadata (the two accounts, the item, its type and the time)
   is visible to the server, and the recipient lookup tells a signed-in user whether an email
   belongs to an account with sharing on (rate limited).
@@ -415,9 +418,6 @@ browser.
   stops working.
 - **Signed shares.** A signing key next to each user's sharing key pair, so a recipient can check
   who sent a share, with both public keys covered by the fingerprint.
-- **A softer sign-in limit.** Counting per email and IP together, with a much higher ceiling per
-  email across all IPs, so one person can't lock another out while distributed guessing is still
-  stopped.
 
 ## Reporting
 

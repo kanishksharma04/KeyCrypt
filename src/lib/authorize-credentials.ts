@@ -46,13 +46,15 @@ export async function authorizeCredentials(
   const { email, password } = parsed.data;
   const totp = secondFactorField.safeParse(credentials).data?.totp || undefined;
 
-  // Every attempt counts against both buckets, before any password work.
+  // Rate limits, before any password work, checked in order: per IP, per
+  // email from that IP, then per email across all IPs. An attempt a stricter
+  // bucket already refused never reaches the per-email ceiling, so one IP can
+  // add at most 5 attempts per 15 minutes to it and can't lock the account
+  // out; only guessing spread over many IPs fills it.
   const ip = getClientIp(request.headers);
-  const [ipLimited, emailLimited] = await Promise.all([
-    rateLimiters.signIn(ip),
-    rateLimiters.signInEmail(email),
-  ]);
-  if (ipLimited || emailLimited) throw new RateLimitedError();
+  if (await rateLimiters.signIn(ip)) throw new RateLimitedError();
+  if (await rateLimiters.signInEmailIp(email, ip)) throw new RateLimitedError();
+  if (await rateLimiters.signInEmail(email)) throw new RateLimitedError();
 
   const user = await db.user.findFirst({
     ...byEmail(email),

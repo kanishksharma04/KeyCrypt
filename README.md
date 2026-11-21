@@ -391,7 +391,10 @@ Things to know:
 - **HTTPS is required** beyond `localhost`: browsers only expose the Web Crypto API (which does all
   vault encryption) on `https://` or `localhost`. Put the container behind a TLS-terminating
   reverse proxy (Caddy, Traefik, nginx) and set `APP_URL` to the `https://` address.
-- **Rate limiting** falls back to an in-memory store when Upstash isn't configured. That's fine
+- **Rate limiting**: sign-in allows 5 attempts per IP per 15 minutes, 10 per email from one IP per
+  15 minutes and 100 per email per hour across all IPs (attempts a stricter limit refused don't
+  count toward the next, so one IP can't lock anyone out). It falls back to an in-memory store when
+  Upstash isn't configured. That's fine
   for **one** app container (limits reset when it restarts, and a warning is logged at start-up);
   run more than one instance only with Upstash.
 - **Activity-log retention**: without a scheduler, the server deletes entries older than 180 days

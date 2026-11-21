@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { authorizeCredentials, RateLimitedError } from "@/lib/authorize-credentials";
+import { SIGN_IN_EMAIL_LIMIT_PER_HOUR } from "@/lib/rate-limit";
 
 const PASSWORD = "Correct-Horse-9!";
 const EMAIL = "alice@test.local";
@@ -65,13 +66,31 @@ describe("authorizeCredentials", () => {
     expect(await attempt("198.51.100.2", PASSWORD)).toMatchObject({ email: EMAIL });
   });
 
-  it("rejects the 11th attempt on one account across many IPs", async () => {
-    for (let i = 0; i < 10; i++) {
-      expect(await attempt(`192.0.2.${i + 1}`, "wrong-password")).toBeNull();
+  it("rejects attempts on one account past the hourly ceiling, spread over many IPs", async () => {
+    // 100 attempts, 4 per IP (under the per-IP limit of 5), from 25 addresses.
+    for (let i = 0; i < SIGN_IN_EMAIL_LIMIT_PER_HOUR; i++) {
+      expect(await attempt(`192.0.2.${Math.floor(i / 4) + 1}`, "wrong-password")).toBeNull();
     }
     await expect(attempt("192.0.2.200", PASSWORD)).rejects.toMatchObject({
       code: "RATE_LIMITED",
     });
+  });
+
+  it("doesn't let one IP lock someone else out of their account", async () => {
+    // An attacker who knows the email hammers it from one address.
+    let refused = 0;
+    for (let i = 0; i < 150; i++) {
+      try {
+        expect(await attempt("203.0.113.66", "wrong-password")).toBeNull();
+      } catch (err) {
+        expect(err).toBeInstanceOf(RateLimitedError);
+        refused++;
+      }
+    }
+    // The attacker's own address is blocked after its 5 attempts...
+    expect(refused).toBe(145);
+    // ...and the account owner, from their own address, still signs in.
+    expect(await attempt("198.51.100.20", PASSWORD)).toMatchObject({ email: EMAIL });
   });
 
   it("counts attempts against unknown emails too", async () => {

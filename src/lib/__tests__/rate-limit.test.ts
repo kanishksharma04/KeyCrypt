@@ -194,8 +194,8 @@ describe("named limiters", () => {
     expect(await rateLimiters.signIn("203.0.113.7")).toBe(true);
   });
 
-  it("per-email sign-in allows 10 attempts per hour, case-insensitively", async () => {
-    for (let i = 0; i < 10; i++) {
+  it("per-email sign-in allows 100 attempts per hour across IPs, case-insensitively", async () => {
+    for (let i = 0; i < 100; i++) {
       expect(
         await rateLimiters.signInEmail(i % 2 ? "Alice@Example.com" : "alice@example.com")
       ).toBe(false);
@@ -204,6 +204,16 @@ describe("named limiters", () => {
     // A different account is unaffected, and so is the per-IP bucket.
     expect(await rateLimiters.signInEmail("bob@example.com")).toBe(false);
     expect(await rateLimiters.signIn("alice@example.com")).toBe(false);
+  });
+
+  it("per-email-and-IP sign-in allows 10 attempts per 15 minutes, separately for each IP", async () => {
+    for (let i = 0; i < 10; i++) {
+      expect(await rateLimiters.signInEmailIp("Alice@Example.com", "203.0.113.1")).toBe(false);
+    }
+    expect(await rateLimiters.signInEmailIp("alice@example.com", "203.0.113.1")).toBe(true);
+    // The same account from another IP, and another account from this IP, are unaffected.
+    expect(await rateLimiters.signInEmailIp("alice@example.com", "198.51.100.7")).toBe(false);
+    expect(await rateLimiters.signInEmailIp("bob@example.com", "203.0.113.1")).toBe(false);
   });
 });
 
