@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { ExternalLink, Wordmark } from "./primitives";
+import { FEEDBACK_URL } from "@/lib/project-links";
 import { MONO, REPO, WRAP } from "./styles";
 
 /** The page footer. */
@@ -47,6 +48,9 @@ export function Colophon() {
             </li>
             <li>
               <ExternalLink href={REPO}>Source on GitHub</ExternalLink>
+            </li>
+            <li>
+              <ExternalLink href={FEEDBACK_URL}>Send feedback</ExternalLink>
             </li>
           </ul>
         </div>

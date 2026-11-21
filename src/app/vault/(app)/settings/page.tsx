@@ -17,6 +17,7 @@ import { getVaultUnlockKeysAction } from "@/server/vault-unlock-key-actions";
 import { PasskeySettings } from "@/features/vault/passkey-settings";
 import { getSharingKeyPairAction } from "@/server/sharing-actions";
 import { SharingSettings } from "@/features/vault/sharing-settings";
+import { FEEDBACK_URL } from "@/lib/project-links";
 
 export default async function SettingsPage() {
   const session = await auth();
@@ -173,6 +174,28 @@ export default async function SettingsPage() {
         </p>
         <div className="bg-card rounded-xl border px-4 py-2 shadow-xs">
           <RecentActivity entries={"error" in activity ? [] : activity} />
+        </div>
+      </section>
+
+      {/* Feedback */}
+      <section aria-labelledby="feedback-heading" className="mb-10">
+        <h2 id="feedback-heading" className="mb-1 text-base font-semibold">
+          Feedback
+        </h2>
+        <p className="text-muted-foreground mb-4 text-sm">
+          Questions, ideas or something that didn&apos;t work? Tell us in the project&apos;s public
+          discussions on GitHub. KeyCrypt has no telemetry, so this is how we hear from you. Report
+          security issues privately instead (see the security policy).
+        </p>
+        <div className="bg-card rounded-xl border p-4 shadow-xs">
+          <a
+            href={FEEDBACK_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary text-sm font-medium underline-offset-4 hover:underline"
+          >
+            Send feedback
+          </a>
         </div>
       </section>
 

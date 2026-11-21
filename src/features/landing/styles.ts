@@ -1,6 +1,6 @@
 // Shared class strings and constants for the landing page sections.
 
-export const REPO = "https://github.com/kanishksharma04/KeyCrypt";
+export { REPO_URL as REPO } from "@/lib/project-links";
 
 export const WRAP = "mx-auto w-full max-w-[1240px] px-5 sm:px-8";
 export const MONO = "font-plex text-[11px] tracking-[0.08em] uppercase";

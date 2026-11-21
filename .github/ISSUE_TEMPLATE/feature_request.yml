@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest something KeyCrypt could do.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For open-ended ideas or questions, a
+        [Discussion](https://github.com/kanishksharma04/KeyCrypt/discussions) may suit better.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem or situation, in your own words, before any solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help?
+      description: How you'd like KeyCrypt to handle it.
+  - type: textarea
+    id: security
+    attributes:
+      label: Security and privacy
+      description: >-
+        Would this change what the server can see, or need the server to handle anything
+        unencrypted? KeyCrypt keeps vault contents in the browser; say if your idea affects that.

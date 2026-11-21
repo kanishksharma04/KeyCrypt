@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in KeyCrypt doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. **Security issues don't go here**: report them privately as
+        described in [SECURITY.md](https://github.com/kanishksharma04/KeyCrypt/blob/main/SECURITY.md).
+
+        Never paste passwords, master passwords, recovery keys, vault exports or other secrets
+        into an issue, not even old ones.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+      placeholder: "1. Open Settings → Export\n2. Choose \"Encrypted JSON\"\n3. ..."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: KeyCrypt version
+      description: From https://<your instance>/.well-known/keycrypt-build.json, or the Docker image tag.
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options:
+        - Web app
+        - Browser extension
+        - Installed app / offline vault
+        - Self-hosting (Docker, reverse proxy, database)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and operating system
+      placeholder: "Firefox 133 on macOS 15"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error messages
+      description: >-
+        Browser console or `docker compose logs app` output, if relevant. Remove emails, IP
+        addresses and anything else private first.
+      render: text

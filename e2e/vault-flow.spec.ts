@@ -164,6 +164,12 @@ test("sign up, store four items, change master password, and read them all back"
   await expect(activity.getByText("Item created (login)")).toBeVisible();
   await expect(activity.getByText(/Chrome on \w+/).first()).toBeVisible();
   console.log("recent activity (first entry):", await activity.locator("li").first().innerText());
+
+  // Settings → Feedback links to the project's GitHub Discussions (no telemetry, no forms).
+  await expect(page.getByRole("link", { name: "Send feedback" })).toHaveAttribute(
+    "href",
+    "https://github.com/kanishksharma04/KeyCrypt/discussions"
+  );
   await page.locator("#cmp-current").fill(MASTER_1);
   await page.locator("#cmp-new").fill(MASTER_2);
   await page.locator("#cmp-confirm").fill(MASTER_2);
