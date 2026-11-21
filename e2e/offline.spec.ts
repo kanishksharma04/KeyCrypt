@@ -94,6 +94,14 @@ test("installable, and the vault can be read offline from the encrypted copy", a
     )
     .toBe(true);
 
+  // The worker's caches are named for this build (public/sw.js?v=<build id>).
+  const { buildId } = (await (
+    await page.request.get("/.well-known/keycrypt-build.json")
+  ).json()) as { buildId: string };
+  expect(await page.evaluate(() => caches.keys())).toEqual(
+    expect.arrayContaining([`keycrypt-shell-${buildId}`, `keycrypt-static-${buildId}`])
+  );
+
   // Offline: opening the vault lands on the offline copy.
   await context.setOffline(true);
   await page.goto("/vault");
@@ -124,4 +132,19 @@ test("installable, and the vault can be read offline from the encrypted copy", a
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/auth\/signin/);
   await expect.poll(() => storedSnapshot(page)).toBeNull();
+
+  // An update (a worker for the next build) deletes this build's caches and any
+  // stale keycrypt-* cache, and leaves caches it doesn't own alone.
+  await page.evaluate(async () => {
+    await caches.open("keycrypt-static-v1");
+    await caches.open("other-app-cache");
+    await navigator.serviceWorker.register("/sw.js?v=e2e-next-build", { scope: "/" });
+  });
+  await expect
+    .poll(() => page.evaluate(async () => (await caches.keys()).sort()))
+    .toEqual([
+      "keycrypt-shell-e2e-next-build",
+      "keycrypt-static-e2e-next-build",
+      "other-app-cache",
+    ]);
 });

@@ -8,10 +8,25 @@
 //   online vault page asks for it ("cache-offline-shell").
 // No API responses, server actions or vault data are cached here; the
 // encrypted vault itself lives in IndexedDB (src/features/vault/offline-cache.ts).
+//
+// Caches are named per build. The page registers /sw.js?v=<build id>
+// (src/components/shared/service-worker.tsx), so every deploy installs a new
+// worker whose caches carry that build's id, and activating it deletes every
+// other keycrypt-* cache (older builds, and the fixed "-v1" names used before),
+// so the static cache doesn't grow with each deploy. This file itself never
+// changes per build, so build verification can hash it (docs/verifying-builds.md).
 
-const SHELL_CACHE = "keycrypt-shell-v1";
-const STATIC_CACHE = "keycrypt-static-v1";
+const CACHE_PREFIX = "keycrypt-";
+const VERSION = cacheVersion(self.location.href);
+const SHELL_CACHE = `${CACHE_PREFIX}shell-${VERSION}`;
+const STATIC_CACHE = `${CACHE_PREFIX}static-${VERSION}`;
 const OFFLINE_URL = "/offline";
+
+/** The build id from ?v=, limited to characters safe in a cache name; "dev" without one. */
+function cacheVersion(scriptUrl) {
+  const v = new URL(scriptUrl).searchParams.get("v") || "";
+  return /^[A-Za-z0-9._-]{1,80}$/.test(v) ? v : "dev";
+}
 
 async function cacheShell() {
   const response = await fetch(OFFLINE_URL, { cache: "no-store", credentials: "same-origin" });
@@ -43,8 +58,11 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
+      // Only this app's caches: anything else on the origin is left alone.
       for (const name of await caches.keys()) {
-        if (name !== SHELL_CACHE && name !== STATIC_CACHE) await caches.delete(name);
+        if (name.startsWith(CACHE_PREFIX) && name !== SHELL_CACHE && name !== STATIC_CACHE) {
+          await caches.delete(name);
+        }
       }
       await self.clients.claim();
     })()
