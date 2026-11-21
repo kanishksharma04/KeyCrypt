@@ -118,8 +118,12 @@ test("stays unlocked, fills TOTP codes and offers to save new logins", async ({ 
   const codePage = await context.newPage();
   await codePage.goto(SITE_LOGIN.url);
 
-  // Unlock once (10 minutes by default)…
+  // First run: keep the server the build suggests.
   let popup = await openPopup(`${TEST_PAGE_ORIGIN}/otp`);
+  await expect(popup.locator("#server-url")).toHaveValue(new URL(baseURL ?? "").origin);
+  await popup.getByRole("button", { name: "Continue" }).click();
+
+  // Unlock once (10 minutes by default)…
   await expect(popup.locator("#unlock-minutes")).toHaveValue("10");
   await popup.locator("#master-password").fill(MASTER);
   await popup.getByRole("button", { name: "Unlock" }).click();

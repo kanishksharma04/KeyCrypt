@@ -1,7 +1,8 @@
 # Store listing: KeyCrypt extension
 
 Text and answers for the Chrome Web Store, Microsoft Edge Add-ons and addons.mozilla.org (AMO).
-Build the packages with `KEYCRYPT_APP_URL=https://<your instance> pnpm ext:package`; upload
+Build the packages with `KEYCRYPT_APP_URL=https://<default instance> pnpm ext:package` (the
+server suggested on first run; users can choose any other https:// KeyCrypt server); upload
 `extension/packages/keycrypt-<version>-chrome.zip` to Chrome and Edge, and
 `keycrypt-<version>-firefox.zip` to AMO.
 
@@ -31,8 +32,9 @@ and fills your saved logins on the site you're on.
 - **Save new logins (optional).** Turn on "Offer to save new logins" and, after you sign in or sign
   up somewhere, the extension offers to save the login to your vault, encrypted on your device.
 
-The extension works with a KeyCrypt instance you or your organisation runs. KeyCrypt is open
-source (MIT): https://github.com/kanishksharma04/KeyCrypt
+The extension works with any KeyCrypt server: on first run, enter the address you open KeyCrypt
+at (for example one you or your organisation runs), and change it later from the popup. KeyCrypt
+is open source (MIT): https://github.com/kanishksharma04/KeyCrypt
 
 ## Category
 
@@ -45,14 +47,15 @@ them locally.
 
 ## Permission justifications
 
-| Permission                                                                | Why it's needed                                                                                                                                                                                                                 |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `activeTab`                                                               | To fill a login or code into the page the user is on, only after they click the toolbar button. No access to any other tab.                                                                                                     |
-| `scripting`                                                               | To inject the small fill function into that active tab, and to register the optional save-login content script once the user turns the feature on.                                                                              |
-| `alarms`                                                                  | To drop the unlocked vault key when the user's chosen unlock time runs out (a 30-second check).                                                                                                                                 |
-| `cookies`                                                                 | To notice when the user signs out of KeyCrypt (the session cookie is removed) and drop the vault key at once. Only cookies of the KeyCrypt app's host are visible, because that is the only required host permission.           |
-| Host permission for the KeyCrypt app (e.g. `https://vault.example.com/*`) | To fetch the user's encrypted vault and save new logins (as ciphertext) through the KeyCrypt API, using the user's existing session.                                                                                            |
-| Optional `https://*/*`                                                    | Requested only if the user turns on "Offer to save new logins". Lets a small content script notice when a login form is submitted, so the extension can offer to save it. Off by default; can be turned off again in the popup. |
+| Permission                                                                           | Why it's needed                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `activeTab`                                                                          | To fill a login or code into the page the user is on, only after they click the toolbar button. No access to any other tab.                                                                                                            |
+| `scripting`                                                                          | To inject the small fill function into that active tab, and to register the optional save-login content script once the user turns the feature on.                                                                                     |
+| `alarms`                                                                             | To drop the unlocked vault key when the user's chosen unlock time runs out (a 30-second check).                                                                                                                                        |
+| `cookies`                                                                            | To notice when the user signs out of KeyCrypt (the session cookie is removed) and drop the vault key at once. Only cookies of hosts the extension has access to are visible, and it only acts on the chosen KeyCrypt server's.         |
+| `storage`                                                                            | To remember which KeyCrypt server the user chose (its address only). Nothing else is stored: no passwords, keys or vault data.                                                                                                         |
+| Host permission for the default KeyCrypt server (e.g. `https://vault.example.com/*`) | To fetch the user's encrypted vault and save new logins (as ciphertext) through the KeyCrypt API, using the user's existing session.                                                                                                   |
+| Optional `https://*/*`                                                               | Requested only for what the user turns on: access to the one KeyCrypt server they choose (its origin only), and, if they enable "Offer to save new logins", a small content script that notices submitted login forms. Off by default. |
 
 Remote code: none. All code ships in the package; no `eval`. WebAssembly (Argon2id) is allowed
 through `'wasm-unsafe-eval'` in the extension's CSP.

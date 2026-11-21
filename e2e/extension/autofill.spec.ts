@@ -89,11 +89,20 @@ async function addLogin(page: Page, login: typeof SITE_LOGIN) {
 }
 
 test("unlocks locally and fills a login form", async ({ baseURL }) => {
-  // Not signed in yet: the popup says so.
+  // First run: the popup asks which KeyCrypt server to use, filled in with the build's default.
   let popup = await openPopup();
+  const serverOrigin = new URL(baseURL ?? "").origin;
+  await expect(popup.locator("#server-url")).toHaveValue(serverOrigin);
+  // Plain http on another host is refused (store builds only accept https://).
+  await popup.locator("#server-url").fill("http://vault.example.com");
+  await popup.getByRole("button", { name: "Continue" }).click();
+  await expect(popup.getByText(/Use the server's https:\/\/ address/)).toBeVisible();
+  await popup.locator("#server-url").fill(serverOrigin);
+  await popup.getByRole("button", { name: "Continue" }).click();
+
+  // Not signed in yet: the popup says so, and shows the chosen server.
   await expect(popup.getByText("You're not signed in to KeyCrypt in this browser.")).toBeVisible();
-  // The extension has no storage permission: the key can't end up in chrome.storage.
-  expect(await popup.evaluate(() => typeof chrome.storage)).toBe("undefined");
+  await expect(popup.getByText(`Server: ${new URL(serverOrigin).host}`)).toBeVisible();
   await popup.close();
 
   // Sign up and create the vault in the web app (same browser profile).
@@ -132,6 +141,18 @@ test("unlocks locally and fills a login form", async ({ baseURL }) => {
   await popup.getByRole("button", { name: "Unlock" }).click();
 
   const list = popup.getByRole("list", { name: "Logins for 127.0.0.1" });
+  // Unlocked, and extension storage still holds nothing but the chosen server:
+  // the key lives only in the background worker's memory.
+  await expect(list).toBeVisible();
+  expect(
+    await popup.evaluate(() =>
+      (
+        chrome as unknown as { storage: { local: { get(keys: null): Promise<unknown> } } }
+      ).storage.local.get(null)
+    )
+  ).toEqual({
+    serverUrl: serverOrigin,
+  });
   await expect(list.getByRole("button")).toHaveCount(1); // the other site's login isn't offered
   await expect(list.getByText(SITE_LOGIN.name)).toBeVisible();
   await expect(list.getByText(SITE_LOGIN.username)).toBeVisible();

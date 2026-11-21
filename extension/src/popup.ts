@@ -10,7 +10,14 @@ import {
   type UnlockResponse,
 } from "./messages";
 import { clampUnlockMinutes, UNLOCK_MINUTE_CHOICES } from "./session";
-import { APP_URL, type AuthenticatorEntry, type LoginEntry } from "./vault";
+import { type AuthenticatorEntry, type LoginEntry } from "./vault";
+import {
+  DEFAULT_SERVER_URL,
+  getChosenServerUrl,
+  hostPatternFor,
+  normalizeServerUrl,
+  setServerUrl,
+} from "./server-url";
 
 // Popup: unlock with the master password (the background worker derives and
 // keeps the vault key for a while, src/background.ts), list the logins and
@@ -22,6 +29,12 @@ import { APP_URL, type AuthenticatorEntry, type LoginEntry } from "./vault";
 
 const app = document.getElementById("app") as HTMLElement;
 const lockButton = document.getElementById("lock") as HTMLButtonElement;
+const serverFooter = document.getElementById("server") as HTMLElement;
+const serverHost = document.getElementById("server-host") as HTMLElement;
+const changeServer = document.getElementById("change-server") as HTMLButtonElement;
+
+/** The KeyCrypt server in use (src/server-url.ts); set by start(). */
+let serverUrl = DEFAULT_SERVER_URL;
 const MINUTES_KEY = "keycrypt.unlockMinutes";
 
 function h<K extends keyof HTMLElementTagNameMap>(
@@ -74,7 +87,7 @@ async function targetTab(): Promise<chrome.tabs.Tab | undefined> {
 
 function signedOutView() {
   const open = h("button", { className: "primary", type: "button" }, "Sign in to KeyCrypt");
-  open.addEventListener("click", () => void ext.tabs.create({ url: `${APP_URL}/auth/signin` }));
+  open.addEventListener("click", () => void ext.tabs.create({ url: `${serverUrl}/auth/signin` }));
   show(h("p", {}, "You're not signed in to KeyCrypt in this browser."), open);
 }
 
@@ -207,7 +220,7 @@ function render(result: Status, tab: chrome.tabs.Tab | undefined) {
       return show(h("p", {}, "Set up your vault in KeyCrypt first."));
     case "unreachable":
       lockButton.hidden = true;
-      return show(h("p", { className: "error" }, `Can't reach KeyCrypt at ${APP_URL}.`));
+      return show(h("p", { className: "error" }, `Can't reach KeyCrypt at ${serverUrl}.`));
     case "locked":
       lockButton.hidden = true;
       return unlockView(tab, result.offer);
@@ -388,28 +401,83 @@ async function fillCode(
 
 // ─── Start ───────────────────────────────────────────────────────────────────
 
-/** Host access to the KeyCrypt app (Firefox lets the user withhold it; Chromium grants it at install). */
-function appHostPattern(): string {
-  const url = new URL(APP_URL);
-  return `${url.protocol}//${url.hostname}/*`;
+/**
+ * Which KeyCrypt server to use: asked on first run, and from "Change". Host
+ * access to the server is requested in the same click (browsers only show the
+ * permission prompt for a user's action); the build's default server is
+ * granted at install in Chromium, while Firefox lets the user withhold it.
+ */
+function serverView(current: string, firstRun: boolean) {
+  lockButton.hidden = true;
+  serverFooter.hidden = true;
+  const input = h("input", {
+    id: "server-url",
+    type: "url",
+    value: current,
+    autocomplete: "off",
+    spellcheck: false,
+    required: true,
+  });
+  const error = h("p", { className: "error", role: "alert" });
+  const submit = h("button", { className: "primary", type: "submit" }, "Continue");
+  const form = h(
+    "form",
+    {},
+    h("label", { htmlFor: "server-url" }, "Your KeyCrypt server"),
+    input,
+    h(
+      "p",
+      { className: "muted" },
+      "The address you open KeyCrypt at, for example https://vault.example.com."
+    ),
+    error,
+    submit
+  );
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    error.textContent = "";
+    const checked = normalizeServerUrl(input.value);
+    if (!checked.ok) {
+      error.textContent = checked.error;
+      return;
+    }
+    const host = new URL(checked.origin).host;
+    void ext.permissions.request({ origins: [hostPatternFor(checked.origin)] }).then(
+      async (granted) => {
+        if (!granted) {
+          error.textContent = `KeyCrypt needs access to ${host} to reach your vault.`;
+          return;
+        }
+        await setServerUrl(checked.origin);
+        void start();
+      },
+      () => {
+        error.textContent = `Couldn't get access to ${host}.`;
+      }
+    );
+  });
+  const nodes: Node[] = [form];
+  if (!firstRun) {
+    const cancel = h("button", { type: "button", className: "link" }, "Cancel");
+    cancel.addEventListener("click", () => void start());
+    nodes.push(cancel);
+  }
+  show(...nodes);
+  input.focus();
 }
 
-function grantAccessView() {
-  const origins = [appHostPattern()];
-  const allow = h("button", { className: "primary", type: "button" }, "Allow access to KeyCrypt");
-  allow.addEventListener("click", () => {
-    void ext.permissions.request({ origins }).then((granted) => {
-      if (granted) void start();
-    });
-  });
-  show(h("p", {}, `KeyCrypt needs access to ${new URL(APP_URL).host} to reach your vault.`), allow);
-}
+changeServer.addEventListener("click", () => serverView(serverUrl, false));
 
 async function start() {
   const tab = await targetTab();
-  if (!(await ext.permissions.contains({ origins: [appHostPattern()] }))) {
-    lockButton.hidden = true;
-    return grantAccessView();
+  const chosen = await getChosenServerUrl();
+  if (chosen === null) return serverView(DEFAULT_SERVER_URL, true);
+  serverUrl = chosen;
+  serverHost.textContent = `Server: ${new URL(serverUrl).host}`;
+  serverFooter.hidden = false;
+  // Firefox lets the user withhold host access, and it can be revoked later.
+  if (!(await ext.permissions.contains({ origins: [hostPatternFor(serverUrl)] }))) {
+    return serverView(serverUrl, false);
   }
   try {
     render(await send<Status>({ type: "status", tabId: tab?.id }), tab);

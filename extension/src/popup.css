@@ -44,6 +44,26 @@ main {
   color: var(--muted);
   font-size: 12px;
 }
+footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+footer[hidden] {
+  display: none;
+}
+#server-host {
+  overflow-wrap: anywhere;
+}
+button.link {
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  font-size: 12px;
+}
 .error {
   color: var(--danger);
   font-size: 12px;

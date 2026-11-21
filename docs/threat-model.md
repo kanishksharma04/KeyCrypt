@@ -221,10 +221,18 @@ and item ciphertext from `/api/ext/*` with the session cookie and does all crypt
   non-extractable `CryptoKey` **in memory only**, for a limited time (10 minutes by default; 1 to
   60 in the popup). It is dropped on timeout, on Lock, as soon as the KeyCrypt session cookie is
   removed (sign-out, `chrome.cookies.onChanged`), if a different account is signed in, when the
-  browser closes, and whenever the browser stops the worker. It is never written to
-  `chrome.storage` (the extension has no `storage` permission) or to disk. While unlocked, anyone
+  browser closes, whenever the browser stops the worker, and when the user switches to another
+  server. It is never written to `chrome.storage` or to disk. While unlocked, anyone
   with access to the browser profile can open the popup and fill logins without the master
   password, as with the web app's unlocked tab.
+- **Which server.** The user enters their KeyCrypt server's address in the popup (the build's
+  default is suggested). Only `https://` addresses are accepted (plus local `http://` addresses on
+  development builds), the extension asks for host access to that origin only, and it stores the
+  address, and nothing else, in `chrome.storage.local` (`extension/src/server-url.ts`). Someone
+  who talks a user into entering a hostile server gains nothing the web app wouldn't give them:
+  unlocking happens in the extension with the master password, which is never sent, and the
+  browser bounds-checks the KDF settings any server returns. The user would be signing in to,
+  and saving new logins on, that server, so the popup always shows the server's host.
 - **Filling.** Only the active tab after a click (`activeTab`), on `https://` pages whose host
   matches the saved login; the injected script refuses to fill if the page's host changed. TOTP
   codes are filled the same way, for logins with a key (matched by the login's URL) and for

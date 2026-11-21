@@ -22,8 +22,14 @@ This builds `extension/dist/chrome` and `extension/dist/firefox`.
 - **Firefox:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and
   choose `extension/dist/firefox/manifest.json`.
 
-`KEYCRYPT_APP_URL` is baked into the build: its host becomes the extension's only required host
-permission and the server the extension talks to. Rebuild (and reload the extension) if it changes.
+`KEYCRYPT_APP_URL` is the build's **default** server: the popup suggests it on first run, and its
+host is the extension's only required host permission, so it needs no prompt. Users can enter any
+other `https://` KeyCrypt server instead, then or later ("Change" at the bottom of the popup); the
+extension asks for access to that origin only (`optional_host_permissions`) and remembers the
+address in `chrome.storage.local` (the `storage` permission; nothing else is stored there). Builds
+whose default is `http://localhost` or `http://127.0.0.1` also accept other local servers; store
+builds accept `https://` only. Changing the server locks the extension. To change the default, rebuild (and reload the
+extension).
 
 ## Store packages
 
@@ -46,8 +52,8 @@ justifications and privacy answers are in [STORE_LISTING.md](STORE_LISTING.md). 
 - **Add-on id:** `browser_specific_settings.gecko.id` (`keycrypt-extension@keycrypt.app`, or
   `KEYCRYPT_GECKO_ID`), minimum version 128 (scripting, optional host permissions and module
   workers).
-- **Host access is optional in Firefox:** users can withhold the app's host permission. The popup
-  then shows **Allow access to KeyCrypt**.
+- **Host access is optional in Firefox:** users can withhold the server's host permission. The
+  popup then asks for the server again and requests access when they click **Continue**.
 - `data_collection_permissions` declares `authenticationInfo`: new logins are sent, encrypted, to
   your KeyCrypt server.
 - The test-only manifest `key` (fixed extension id) is Chromium-only.
@@ -75,9 +81,10 @@ justifications and privacy answers are in [STORE_LISTING.md](STORE_LISTING.md). 
   (`src/session.ts`). The key is dropped when the time is up (a 30-second `chrome.alarms` tick), on
   **Lock**, as soon as the KeyCrypt session cookie is removed (`chrome.cookies.onChanged`), if
   another account signs in, when the browser closes, and if the browser stops the worker early (then
-  you simply unlock again). It is never written to `chrome.storage` (there's no `storage`
-  permission); the only thing remembered between openings is the chosen unlock time, in the
-  extension page's `localStorage`.
+  you simply unlock again). It is never written to `chrome.storage`: the only thing stored there is
+  the chosen server's address, and the only other thing remembered between openings is the chosen
+  unlock time, in the extension page's `localStorage`. The end-to-end test checks that storage
+  holds nothing but the server address after unlocking.
 - A login matches when its URL's host is the tab's host, or the tab is on a subdomain of it
   (`example.com` matches `login.example.com`, never `evil-example.com`). Only `https://` pages are
   filled, plus `http://localhost` and `http://127.0.0.1`.
@@ -97,8 +104,9 @@ justifications and privacy answers are in [STORE_LISTING.md](STORE_LISTING.md). 
   the frame's real URL. Other extensions are refused.
 
 Permissions: `activeTab`, `scripting`, `alarms` (expire the unlocked key), `cookies` (drop the key
-on sign-out; only the app's host is readable), host access to the KeyCrypt app's host, and the
-**optional** `https://*/*` for "Offer to save new logins".
+on sign-out from the chosen server), `storage` (the chosen server's address only), host access to
+the default server's host, and the **optional** `https://*/*`, requested for a server the user
+chooses (that origin only) and for "Offer to save new logins".
 
 ## Current limitations
 

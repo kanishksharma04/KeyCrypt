@@ -3,8 +3,8 @@ import { loginMatchesTab, saveableUrl, savedHost } from "./match";
 import type { Request, SaveOffer, SaveResponse, Status, UnlockResponse } from "./messages";
 import { isAllowedSender } from "./sender";
 import { clampUnlockMinutes, DEFAULT_UNLOCK_MINUTES, PendingLogins, VaultSession } from "./session";
+import { cookieBelongsToServer, getServerUrl, onServerUrlChanged } from "./server-url";
 import {
-  APP_URL,
   fetchVaultMeta,
   loadVault,
   NotSignedInError,
@@ -30,7 +30,6 @@ let unlockMinutes = DEFAULT_UNLOCK_MINUTES;
 const TICK = "keycrypt-tick";
 const SAVE_SCRIPT_ID = "keycrypt-save";
 const SAVE_ORIGINS = ["https://*/*"];
-const APP_HOST = new URL(APP_URL).hostname;
 
 // ─── Lifetime ────────────────────────────────────────────────────────────────
 
@@ -71,9 +70,13 @@ ext.alarms.onAlarm.addListener((alarm) => {
 ext.cookies.onChanged.addListener(({ removed, cause, cookie }) => {
   if (!removed || cause === "overwrite") return;
   if (!/authjs\.session-token/.test(cookie.name)) return;
-  const domain = cookie.domain.replace(/^\./, "");
-  if (APP_HOST === domain || APP_HOST.endsWith(`.${domain}`)) lockAll();
+  void getServerUrl().then((server) => {
+    if (cookieBelongsToServer(new URL(server).hostname, cookie.domain)) lockAll();
+  });
 });
+
+// Another server chosen in the popup: a key from the old one must not stay unlocked.
+onServerUrlChanged(lockAll);
 
 ext.tabs.onRemoved.addListener((tabId) => {
   pending.delete(tabId);

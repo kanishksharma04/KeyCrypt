@@ -36,13 +36,13 @@ describe("buildManifest", () => {
     "%s: the same minimal permissions and icons",
     (target) => {
       const m = buildManifest({ ...BASE, target });
-      expect(m.permissions).toEqual(["activeTab", "scripting", "alarms", "cookies"]);
+      expect(m.permissions).toEqual(["activeTab", "scripting", "alarms", "cookies", "storage"]);
       expect(m.host_permissions).toEqual(["https://vault.example.com/*"]);
+      // Any https server the user chooses, requested at runtime; no http on store builds.
       expect(m.optional_host_permissions).toEqual(["https://*/*"]);
       expect(m).not.toHaveProperty("content_scripts"); // the save script is opt-in
       expect(m.icons).toEqual(ICONS);
       expect(Object.keys(ICONS)).toEqual(["16", "32", "48", "128"]);
-      expect(JSON.stringify(m)).not.toContain('"storage"');
     }
   );
 
@@ -58,5 +58,21 @@ describe("buildManifest", () => {
       { matches: ["http://127.0.0.1:4599/*"], js: ["save.js"], run_at: "document_idle" },
     ]);
     expect(m.key).toBe("abc");
+  });
+});
+
+describe("buildManifest: local servers", () => {
+  it("development and test builds may also ask for local http servers", () => {
+    const m = buildManifest({
+      ...BASE,
+      appHostPattern: "http://localhost/*",
+      target: "chrome",
+      localServers: true,
+    });
+    expect(m.optional_host_permissions).toEqual([
+      "https://*/*",
+      "http://localhost/*",
+      "http://127.0.0.1/*",
+    ]);
   });
 });

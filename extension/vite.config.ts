@@ -8,9 +8,10 @@ import { buildManifest, type BrowserTarget } from "./src/manifest";
 //   KEYCRYPT_BROWSER   chrome (default) or firefox
 //   KEYCRYPT_GECKO_ID  Firefox add-on id (default keycrypt-extension@keycrypt.app)
 //
-//   KEYCRYPT_APP_URL   origin of the KeyCrypt web app (default http://localhost:3000);
-//                      becomes host_permissions so the popup can call its API
-//                      with the session cookie.
+//   KEYCRYPT_APP_URL   the default KeyCrypt server (default http://localhost:3000),
+//                      shown first in the popup's server field; it becomes
+//                      host_permissions so it works without a permission prompt.
+//                      Users can choose any other https:// server in the popup.
 //   KEYCRYPT_EXTRA_HOST_PERMISSIONS  comma-separated extra match patterns
 //                      (tests only: lets the e2e test fill a page without a
 //                      toolbar click).
@@ -28,6 +29,9 @@ const appOrigin = appUrl.origin;
 // matches any port, and chrome.cookies only reports changes to cookies whose
 // (port-less) URL the extension has host permission for.
 const appHostPattern = `${appUrl.protocol}//${appUrl.hostname}/*`;
+// A local default (development, tests) lets the user pick other local servers too.
+const localServers =
+  appUrl.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(appUrl.hostname);
 const extraHosts = (process.env.KEYCRYPT_EXTRA_HOST_PERMISSIONS ?? "")
   .split(",")
   .map((s) => s.trim())
@@ -41,6 +45,7 @@ function manifest(): Plugin {
         target,
         version,
         appHostPattern,
+        localServers,
         extraHosts,
         manifestKey: process.env.KEYCRYPT_MANIFEST_KEY,
         geckoId: process.env.KEYCRYPT_GECKO_ID,

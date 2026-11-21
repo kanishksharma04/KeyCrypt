@@ -10,14 +10,13 @@ import {
   VaultKeyUnwrapError,
   verifyVaultKey,
 } from "keycrypt/crypto";
+import { getServerUrl } from "./server-url";
 
 // Talks to the KeyCrypt server (session cookie, JSON) and does all vault
 // crypto locally with the web app's own crypto module (src/lib/crypto,
 // imported through the workspace package "keycrypt"). Runs in the background
 // service worker, which holds the vault key as a non-extractable CryptoKey in
 // memory only (src/session.ts).
-
-export const APP_URL: string = __KEYCRYPT_APP_URL__;
 
 export interface VaultMeta {
   userId: string;
@@ -71,8 +70,8 @@ export class NotSignedInError extends Error {}
 export class NoVaultError extends Error {}
 
 async function getJson<T>(path: string, init: RequestInit = {}): Promise<T> {
-  // host_permissions for the app origin let the extension send the session cookie.
-  const response = await fetch(new URL(path, APP_URL), {
+  // Host permission for the server's origin lets the extension send the session cookie.
+  const response = await fetch(new URL(path, await getServerUrl()), {
     credentials: "include",
     cache: "no-store",
     ...init,

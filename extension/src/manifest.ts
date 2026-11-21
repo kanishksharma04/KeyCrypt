@@ -10,8 +10,14 @@ export type BrowserTarget = "chrome" | "firefox";
 export interface ManifestOptions {
   target: BrowserTarget;
   version: string;
-  /** Host permission for the KeyCrypt app, scheme + host without a port. */
+  /** Host permission for the default KeyCrypt server, scheme + host without a port. */
   appHostPattern: string;
+  /**
+   * Development and test builds (default server on http://localhost): the user
+   * may also choose another local server, so http://localhost and 127.0.0.1
+   * become optional host permissions.
+   */
+  localServers?: boolean;
   /** Test builds only: extra hosts (and the save script on them). */
   extraHosts?: string[];
   /** Chromium test builds only: public key for a fixed extension id. */
@@ -48,12 +54,19 @@ export function buildManifest(options: ManifestOptions): Record<string, unknown>
       : { service_worker: "background.js", type: "module" },
     // activeTab + scripting: fill only the tab the user is on, after a click.
     // alarms: expire the unlocked key. cookies: drop it when the KeyCrypt
-    // session cookie goes away (only the app's host is in host_permissions).
-    permissions: ["activeTab", "scripting", "alarms", "cookies"],
+    // session cookie goes away (only for servers the extension may reach).
+    // storage: remembers which KeyCrypt server to use (a URL, nothing else;
+    // src/server-url.ts).
+    permissions: ["activeTab", "scripting", "alarms", "cookies", "storage"],
+    // The default server; another one is granted at runtime when the user picks it.
     host_permissions: [options.appHostPattern, ...extraHosts],
-    // Opt-in from the popup ("Offer to save new logins"): lets src/save.ts
-    // notice submitted login forms. Not requested at install.
-    optional_host_permissions: ["https://*/*"],
+    // Requested from the popup, never at install: a KeyCrypt server the user
+    // chooses (its origin only), and "Offer to save new logins", which lets
+    // src/save.ts notice submitted login forms on https pages.
+    optional_host_permissions: [
+      "https://*/*",
+      ...(options.localServers ? ["http://localhost/*", "http://127.0.0.1/*"] : []),
+    ],
     // Test builds only: the save script on the local test page, which
     // Playwright can't grant through the permission prompt.
     ...(extraHosts.length > 0 && {
