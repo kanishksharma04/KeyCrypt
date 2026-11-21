@@ -94,6 +94,8 @@ The vault key exists only in this page's memory. It is never written to disk or 
 - **Vault health score** — client-side detection of weak (zxcvbn), reused and stale passwords and logins without a saved 2FA code, plus an opt-in breached-password check (k-anonymity, Have I Been Pwned); decrypted data never leaves the browser
 - **Item details panel** — opens from the right with every field; reveal toggles, one-click copy with ✓ checkmark feedback, edit and delete
 - **Password generator** — configurable length, character sets, live entropy score
+- **Passkey-first setup** — the last step of vault setup offers a passkey that signs you in and, where the browser supports WebAuthn PRF, unlocks the vault too, so you rarely type a password; "Skip for now" leaves it for Settings → Passkeys
+- **Suggested passphrase** — vault setup can suggest a master password of six random words from the [EFF large wordlist](https://www.eff.org/dice) (about 77 bits, `crypto.getRandomValues`), shown once to write down
 - **Recovery kit** — a one-time recovery key (shown at setup, regenerable in Settings) that unlocks the vault and lets you set a new master password if you forget it
 - **Export** — Settings → Export, built in the browser: an encrypted JSON file (`keycrypt-export` v2: Argon2id with the vault's parameters, 64 MiB / 3 iterations, + AES-256-GCM under a separate export password; older v1 files, PBKDF2 600k, still import), or a plain Bitwarden-format CSV after re-entering your account password
 - **Folders** — group items into folders (create, rename, delete, move, filter; the command palette finds items by folder and jumps to a folder). Folder names are encrypted in the browser with the vault key, bound to the user and folder id
@@ -590,3 +592,7 @@ Release notes live in [CHANGELOG.md](CHANGELOG.md). Pushing a `v*.*.*` tag that 
 ## License
 
 [MIT](LICENSE) © [Kanishk Sharma](https://github.com/kanishksharma04)
+
+The passphrase wordlist (`src/lib/crypto/eff-large-wordlist.ts`) is the
+[EFF large wordlist](https://www.eff.org/dice) by the Electronic Frontier Foundation, licensed under
+[CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/).

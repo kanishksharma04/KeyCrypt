@@ -117,3 +117,65 @@ test("add a passkey, then sign in with it; the vault still needs the master pass
   await expect(page.getByText("Passkey removed").first()).toBeVisible();
   await expect(page.getByRole("list", { name: "Your passkeys" })).toHaveCount(0);
 });
+
+test("vault setup offers a passphrase and a passkey that unlocks the vault", async ({
+  page,
+  context,
+}) => {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      hasPrf: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+
+  const email = `e2e-onboarding-${run}@test.local`;
+  await page.goto("/auth/signup");
+  await page.locator("#name").fill("Onboarding User");
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(ACCOUNT.password);
+  await page.locator("#confirmPassword").fill(ACCOUNT.password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/auth\/signin$/);
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(ACCOUNT.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/vault\/setup$/);
+
+  // "Suggest a passphrase": six random words, filled into both fields and rated Strong.
+  await page.getByRole("button", { name: "Suggest a passphrase" }).click();
+  const passphrase = (await page.getByTestId("suggested-passphrase").textContent()) ?? "";
+  expect(passphrase).toMatch(/^[a-z]+(-[a-z]+){5,}$/);
+  await expect(page.locator("#masterPassword")).toHaveValue(passphrase);
+  await expect(page.locator("#confirmPassword")).toHaveValue(passphrase);
+  await expect(page.getByRole("meter", { name: "Password strength: Strong" })).toBeVisible();
+  await page.getByRole("button", { name: "Create vault" }).click();
+  await confirmAccountPassword(page, "Create vault");
+
+  // Recovery kit, then the passkey step: one tap adds a passkey that signs in and unlocks.
+  await saveRecoveryKit(page, { passkeyStep: "stay" });
+  await page.getByRole("button", { name: "Add a passkey" }).click();
+  await expect(page.getByRole("heading", { name: "Passkey added" })).toBeVisible();
+  await expect(page.getByText(/It signs you in and unlocks your vault/)).toBeVisible();
+  await page.getByRole("button", { name: "Open my vault" }).click();
+  await expect(page).toHaveURL(/\/vault$/);
+
+  // Lock, then unlock with the passkey: no password typed.
+  await page.getByRole("button", { name: "Lock vault" }).click();
+  await expect(page).toHaveURL(/\/vault\/unlock$/);
+  await page.getByRole("button", { name: "Unlock with passkey" }).click();
+  await expect(page).toHaveURL(/\/vault$/);
+
+  // The generated passphrase is a working master password too.
+  await page.getByRole("button", { name: "Lock vault" }).click();
+  await page.locator("#masterPassword").fill(passphrase);
+  await page.getByRole("button", { name: "Unlock vault" }).click();
+  await expect(page).toHaveURL(/\/vault$/);
+});

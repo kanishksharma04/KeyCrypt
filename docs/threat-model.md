@@ -103,8 +103,10 @@ sharing: item key (random, per share) ──► one shared copy; ECDH P-256(ephe
   credential id; labels distinct from the recovery key's) turns them into a KEK that wraps the same
   vault key (`prf.ts`); the server stores only that wrapped copy (`VaultUnlockKey`). Enrolling needs
   an unlocked vault, the master password (to unwrap a short-lived extractable copy) and a recent
-  account-password confirmation; removing the passkey deletes its wrapped key. The master password
-  always still works. **Limits**: PRF support depends on the browser and authenticator (not every
+  account-password confirmation; removing the passkey deletes its wrapped key. Vault setup offers
+  this as its last step (`/vault/setup/passkey`): the master password just chosen is handed to that
+  step in page memory only (`src/features/vault/new-master-password.ts`, never in the URL or storage)
+  and dropped when the step ends or the page reloads. The master password always still works. **Limits**: PRF support depends on the browser and authenticator (not every
   passkey or browser offers it); a synced passkey (iCloud Keychain, Google Password Manager, a
   password manager) means the vault can be unlocked wherever that passkey syncs, so the vault is then
   only as safe as that account; anyone who can use the unlocked device's passkey (its PIN or

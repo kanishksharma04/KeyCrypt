@@ -94,6 +94,13 @@ export {
   loadPasswordStrengthEstimator,
   isPasswordStrengthEstimatorLoaded,
 } from "./password-strength";
+export {
+  generatePassphrase,
+  passphraseBits,
+  PASSPHRASE_LIST_SIZE,
+  PASSPHRASE_SEPARATOR,
+  PASSPHRASE_WORDS,
+} from "./passphrase";
 
 export { countPasswordBreaches, sha1Hex, BreachCheckError, PWNED_PASSWORDS_ORIGIN } from "./breach";
 

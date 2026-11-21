@@ -1,15 +1,22 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useForm, type RegisterOptions } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { Loader2, ShieldAlert } from "lucide-react";
+import { Copy, Loader2, ShieldAlert, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { masterPasswordSchema, type MasterPasswordInput } from "@/schemas/vault";
 import { PASSWORD_HINT } from "@/schemas/password";
 import { setupVaultAction } from "@/server/vault-actions";
-import { setVaultKey } from "@/lib/crypto";
+import {
+  estimatePasswordStrength,
+  generatePassphrase,
+  loadPasswordStrengthEstimator,
+  setVaultKey,
+} from "@/lib/crypto";
+import { copySecret, COPIED_TOAST } from "@/lib/clipboard";
+import { holdNewMasterPassword } from "./new-master-password";
 import { createVaultKeys } from "./vault-crypto";
 import { RecoveryKitDisplay } from "./recovery-kit-display";
 import { PasswordStrengthMeter } from "./password-strength-meter";
@@ -27,10 +34,16 @@ export function SetupMasterPasswordForm({ userId }: { userId: string }) {
   const [serverError, setServerError] = useState<string>();
   const [isPending, startTransition] = useTransition();
   const [masterPassword, setMasterPassword] = useState("");
+  // A passphrase from "Suggest a passphrase", shown until the vault is created.
+  const [suggested, setSuggested] = useState<string | null>(null);
+  // The new master password, kept in memory only until the passkey step
+  // (/vault/setup/passkey) takes it, to wrap the vault key for a passkey.
+  const newMasterPassword = useRef("");
 
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<MasterPasswordInput>({
     resolver: zodResolver(masterPasswordSchema),
@@ -41,6 +54,24 @@ export function SetupMasterPasswordForm({ userId }: { userId: string }) {
   const masterPasswordRegister: RegisterOptions<MasterPasswordInput, "masterPassword"> = {
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setMasterPassword(e.target.value),
   };
+
+  // Six random words from the EFF large wordlist (crypto.getRandomValues), filled
+  // into both fields. Drawn again in the unlikely case zxcvbn doesn't rate it Strong.
+  async function suggestPassphrase() {
+    try {
+      await loadPasswordStrengthEstimator().catch(() => undefined);
+      let phrase = await generatePassphrase();
+      for (let i = 0; i < 5 && estimatePasswordStrength(phrase).level < 3; i++) {
+        phrase = await generatePassphrase();
+      }
+      setValue("masterPassword", phrase, { shouldDirty: true });
+      setValue("confirmPassword", phrase, { shouldDirty: true });
+      setMasterPassword(phrase);
+      setSuggested(phrase);
+    } catch {
+      toast.error("Couldn't make a passphrase. Type your own instead.");
+    }
+  }
 
   // Validated form data waiting for the account-password confirmation.
   const [awaitingConfirm, setAwaitingConfirm] = useState<MasterPasswordInput | null>(null);
@@ -79,6 +110,8 @@ export function SetupMasterPasswordForm({ userId }: { userId: string }) {
         // Keep the (non-extractable) vault key in browser memory only, then
         // show the recovery kit before entering the vault.
         setVaultKey(vaultKey);
+        newMasterPassword.current = data.masterPassword;
+        setSuggested(null);
         setRecoveryKey(recoveryKeyText);
       } catch {
         toast.error("Vault creation failed. Please try again.");
@@ -90,8 +123,12 @@ export function SetupMasterPasswordForm({ userId }: { userId: string }) {
     return (
       <RecoveryKitDisplay
         recoveryKey={recoveryKey}
-        doneLabel="Open my vault"
-        onDone={() => router.push("/vault")}
+        doneLabel="Continue"
+        onDone={() => {
+          holdNewMasterPassword(newMasterPassword.current);
+          newMasterPassword.current = "";
+          router.push("/vault/setup/passkey");
+        }}
       />
     );
   }
@@ -154,6 +191,41 @@ export function SetupMasterPasswordForm({ userId }: { userId: string }) {
             {PASSWORD_HINT}
           </p>
           <FieldError id="mp-error" message={errors.masterPassword?.message} />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void suggestPassphrase()}
+          >
+            <Sparkles className="size-4" aria-hidden="true" />
+            Suggest a passphrase
+          </Button>
+          {suggested && (
+            <div
+              className="bg-muted/50 space-y-2 rounded-lg border p-3"
+              role="status"
+              aria-label="Suggested passphrase"
+            >
+              <p className="font-mono text-sm break-all" data-testid="suggested-passphrase">
+                {suggested}
+              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-muted-foreground text-xs">
+                  Filled in below. Write it down or keep it with your recovery kit: you&apos;ll need
+                  it to unlock your vault.
+                </p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void copySecret(suggested).then(() => toast.success(COPIED_TOAST))}
+                >
+                  <Copy className="size-4" aria-hidden="true" />
+                  Copy
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="space-y-1.5">
