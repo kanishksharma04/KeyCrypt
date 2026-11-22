@@ -515,21 +515,25 @@ logic is `planMigrations()` in `scripts/lib/migration-plan.mjs`.
 
 ## Roadmap
 
-Not built yet, roughly in order (details in [docs/positioning.md](docs/positioning.md#roadmap)):
+KeyCrypt is the verifiable, readable password manager for self-hosters and families
+([ADR 0002](docs/adr/0002-product-direction.md)). Not built yet, roughly in order (details in
+[docs/positioning.md](docs/positioning.md#roadmap)):
 
 1. **An independent security review**, starting from the [review pack](docs/security-review.md).
-2. **Vault integrity against a malicious server**: per-item versions and a signed item list, so
-   rollback, withholding and metadata changes are detected (threat model, "Future work").
-3. **Build reproducibility across environments**: confirm CI and the production host produce
-   identical `/_next/static` files, and publish a manifest for the Docker image.
-4. **Emergency access**: a trusted contact can request access to your vault after a waiting
-   period you set. It needs a separate key exchange (like sharing), plus a request/approve/timeout
-   flow on the server.
-5. **File attachments**: encrypted files attached to items. It needs blob storage, streaming
+2. **Deployments that match the published build**: build once in CI, deploy that output, and sign
+   the release manifest and the Docker image.
+3. **Vault integrity against a malicious server**: per-item versions and an authenticated item
+   list, so rollback, withholding and metadata changes are detected (threat model, "Future
+   work"); plus vault-key rotation and signed shares.
+4. **Families**: shared vaults with roles, then emergency access (a trusted contact can request
+   access after a waiting period you set).
+5. **For operators**: an admin page, and Bitwarden and KeePass importers.
+6. **Mobile web**: a vault that works well on phones, as a web app and PWA.
+7. **File attachments**: encrypted files attached to items. It needs blob storage, streaming
    encryption in the browser and per-user quotas.
-6. **Mobile**: better mobile web and PWA support first; native apps are a much larger project.
-7. **Storing passkeys for websites** in the browser extension.
 8. **More maintainers.**
+
+Not planned: native mobile apps and mobile autofill.
 
 ## Changelog
 

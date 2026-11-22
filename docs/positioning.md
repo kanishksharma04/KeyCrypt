@@ -26,9 +26,9 @@ Be clear about these before moving your main vault:
   yet.
 - **Not multi-maintainer.** One person maintains it. There's no security team and no
   on-call rotation, and response targets in [SECURITY.md](../SECURITY.md) are best effort.
-- **No native mobile apps.** It's a web app (installable as a PWA, with a read-only offline copy)
-  plus a browser extension for Chrome and Firefox. There are no iOS or Android apps and no mobile
-  autofill.
+- **No native mobile apps, and none planned.** It's a web app (installable as a PWA, with a
+  read-only offline copy) plus a browser extension for Chrome and Firefox. There are no iOS or
+  Android apps and no mobile autofill (see [ADR 0002](adr/0002-product-direction.md)).
 - **No organisations or emergency access.** Sharing is read-only, item by item, between
   individual users. There are no shared vaults, roles, SSO, emergency access or file attachments.
 - **Doesn't store passkeys for websites.** You can sign in to KeyCrypt with a passkey, and unlock
@@ -80,19 +80,28 @@ invariants and test vectors, published build hashes, and a single-container self
 
 ## Roadmap
 
-What's left, roughly in order of importance. None of it is scheduled.
+The direction is set in [ADR 0002](adr/0002-product-direction.md): KeyCrypt is the verifiable,
+readable password manager for self-hosters and families. It invests in verification, the
+independent audit, self-hosting and families, and doesn't build native apps. Roughly in order:
 
-1. **An independent security review** of the cryptography and server actions, starting from the
-   [review pack](security-review.md).
-2. **Vault integrity against a malicious server**: per-item versions in the AAD and a signed list
-   of a vault's items, so rollback, withholding and metadata changes are detected (threat model,
-   "Future work").
-3. **Verified build reproducibility across environments**: confirm that GitHub Actions and the
-   production host produce identical `/_next/static` files, and publish a manifest for the Docker
-   image.
-4. **Emergency access**: a trusted contact can request access after a waiting period.
-5. **File attachments**: encrypted files on items, with streaming encryption and quotas.
-6. **Mobile**: better mobile web and PWA support first; native apps and mobile autofill are a much
-   larger project.
-7. **Storing passkeys for websites** (acting as a passkey provider in the browser extension).
+1. **An independent security review** of the cryptography, server actions and extension, starting
+   from the [review pack](security-review.md).
+2. **Deployments that match the published build**: build once in CI, deploy that output, and sign
+   the release manifest and the Docker image. Today Vercel's hosted build of a tagged commit
+   differs from the CI build that the manifest hashes.
+3. **Vault integrity against a malicious server**: per-item versions in the AAD and an
+   authenticated list of a vault's items, so rollback, withholding and metadata changes are
+   detected (threat model, "Future work"). Alongside it, **vault-key rotation** and **signed
+   shares**, so a recipient can verify who sent an item.
+4. **Families**: shared vaults with owner, editor and viewer roles, then **emergency access** (a
+   trusted contact can request access after a waiting period).
+5. **For operators**: an admin page for users and configuration health, and importers for
+   Bitwarden encrypted exports and KeePass databases.
+6. **Mobile web**: a vault that works well on phones (navigation, touch targets, an install
+   prompt) as a web app and PWA.
+7. **File attachments**: encrypted files on items, with streaming encryption and quotas.
 8. **More maintainers**, so security reports and releases don't depend on one person.
+
+Not planned: native mobile apps and mobile autofill. Storing passkeys for websites (as a passkey
+provider in the browser extension) is not on the roadmap for now and may be reconsidered after the
+audit.
