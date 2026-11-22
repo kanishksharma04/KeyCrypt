@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { VaultItemType } from "@prisma/client";
+import { emailSchema } from "./auth";
 
 // Input schemas for server actions (src/server/*). Every exported action
 // safeParses its input with one of these before doing anything else and
@@ -324,7 +325,7 @@ const shareIdSchema = z
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 
 /** A user id (cuid). */
-const userIdSchema = z.string().regex(/^c[a-z0-9]{24}$/);
+export const userIdSchema = z.string().regex(/^c[a-z0-9]{24}$/);
 
 /** ECDH P-256 public key, SPKI (91 bytes) → 124 base64 chars. The server also checks the point. */
 export const sharingPublicKeySchema = base64({ length: 124 });
@@ -358,3 +359,12 @@ export const shareItemInput = z.object({
 });
 
 export const shareIdInput = z.object({ id: shareIdSchema });
+
+// ─── Email change (src/server/account-actions.ts) ──────────────────────────
+
+export const emailChangeRequestInput = z.object({ newEmail: emailSchema }).strict();
+
+/** From the confirmation link: /auth/change-email?uid=…&email=…&token=… */
+export const emailChangeConfirmInput = z
+  .object({ userId: userIdSchema, email: emailSchema, token: tokenSchema })
+  .strict();

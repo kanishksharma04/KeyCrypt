@@ -182,7 +182,13 @@ sharing: item key (random, per share) ──► one shared copy; ECDH P-256(ephe
   iterations). It is a different secret from the master password; the app refuses a master
   password equal to the account password (checked in the browser).
 - **Sessions**: Auth.js JWTs (7-day maximum), revocable by bumping `User.tokenVersion` ("sign out
-  of all devices", password reset). Revocation takes effect within 60 seconds.
+  of all devices", password reset, email change). Revocation takes effect within 60 seconds.
+- **Changing the email address**: needs a recent account-password confirmation and is rate limited
+  (3 requests per user per hour). A single-use link valid for 1 hour goes to the new address and a
+  notice to the current one; the change happens only when the link is confirmed (a button, not on
+  page load), then ends every session. If the new address already has an account, it gets a notice
+  instead of a link and the requester sees the same answer, so the request reveals nothing about
+  other accounts. The vault is untouched: its keys don't depend on the email.
 - **Re-authentication**: destructive actions (master-password change, sign out everywhere, plain
   CSV export, recovery-key changes, two-factor changes, account deletion) need the account password
   confirmed within the last 5 minutes (an HMAC-signed cookie).

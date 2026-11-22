@@ -178,6 +178,8 @@ export const rateLimiters = {
   passkey: (ip: string) => isRateLimited(`passkey:${ip}`, 10, 15 * MINUTE),
   /** 20 share-recipient lookups (email → public key) per user per hour */
   shareLookup: (userId: string) => isRateLimited(`share-lookup:${userId}`, 20, HOUR),
+  /** 3 email-change requests per user per hour (each sends two emails) */
+  emailChange: (userId: string) => isRateLimited(`email-change:${userId}`, 3, HOUR),
   /** 3 password reset requests per email per hour */
   passwordReset: (email: string) => isRateLimited(`reset:${email}`, 3, HOUR),
 };

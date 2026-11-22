@@ -4,9 +4,11 @@ import { db } from "@/lib/db";
 const TOKEN_EXPIRY_MINUTES = {
   verify: 60 * 24, // 24 hours
   reset: 60, // 1 hour
+  // identifier "change-email:<userId>:<newEmail>" (src/server/account-actions.ts)
+  "change-email": 60, // 1 hour
 } as const;
 
-type TokenType = keyof typeof TOKEN_EXPIRY_MINUTES;
+export type TokenType = keyof typeof TOKEN_EXPIRY_MINUTES;
 
 function identifier(type: TokenType, email: string) {
   return `${type}:${email}`;

@@ -4,6 +4,8 @@ import { TRASH_RETENTION_DAYS } from "@/lib/trash-retention";
 
 const LABELS: Record<string, string> = {
   "auth.signin": "Signed in",
+  "auth.email.change_requested": "Email change requested",
+  "auth.email.changed": "Email address changed",
   "auth.signup": "Account created",
   "auth.signup.oauth": "Account created",
   "auth.reauth": "Confirmed account password",

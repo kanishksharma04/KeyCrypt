@@ -18,6 +18,7 @@ import { PasskeySettings } from "@/features/vault/passkey-settings";
 import { getSharingKeyPairAction } from "@/server/sharing-actions";
 import { SharingSettings } from "@/features/vault/sharing-settings";
 import { FEEDBACK_URL } from "@/lib/project-links";
+import { ChangeEmailForm } from "@/features/vault/change-email-form";
 
 export default async function SettingsPage() {
   const session = await auth();
@@ -46,10 +47,8 @@ export default async function SettingsPage() {
           Signed in as <strong>{session.user.email}</strong>
           {session.user.name ? ` (${session.user.name})` : ""}
         </p>
-        <div className="bg-card rounded-xl border px-4 py-3 shadow-xs">
-          <p className="text-muted-foreground text-sm">
-            Account management (email change, avatar) coming in a future update.
-          </p>
+        <div className="bg-card rounded-xl border p-4 shadow-xs">
+          <ChangeEmailForm currentEmail={session.user.email ?? ""} />
         </div>
       </section>
 
