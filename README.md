@@ -590,6 +590,15 @@ Release notes live in [CHANGELOG.md](CHANGELOG.md). Pushing a `v*.*.*` tag that 
 
 ---
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, tests and the security rules every change
+follows, [MAINTAINERS.md](MAINTAINERS.md) for who maintains KeyCrypt and how to join,
+[docs/triage.md](docs/triage.md) for labels and response targets, and
+[docs/release-process.md](docs/release-process.md) for cutting a release.
+
+---
+
 ## License
 
 [MIT](LICENSE) © [Kanishk Sharma](https://github.com/kanishksharma04)
