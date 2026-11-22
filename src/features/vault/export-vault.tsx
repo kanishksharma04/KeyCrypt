@@ -191,7 +191,7 @@ export function ExportVault() {
             For moving to another password manager (Bitwarden column format).
           </p>
         </div>
-        <div className="flex gap-2.5 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-400">
+        <div className="flex gap-2.5 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">
           <FileWarning className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <span>
             This file contains <strong>every password and note in plain text</strong>. Anyone who

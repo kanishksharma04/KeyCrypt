@@ -115,7 +115,7 @@ export function TrashList({ items, now }: { items: TrashedItemRow[]; now?: numbe
                   size="sm"
                   disabled={busy}
                   onClick={() => setPurgeTarget({ id: item.id, name: item.name })}
-                  aria-label={`Delete ${item.name} forever`}
+                  aria-label={`Delete forever: ${item.name}`}
                 >
                   Delete forever
                 </Button>

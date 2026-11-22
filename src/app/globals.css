@@ -32,8 +32,8 @@
   --brand: #9a6a3c;
   --brand-deep: #7c5430;
   --brand-soft: #f1e6d7;
-  --brand-foreground: #1c1a17;
-  --faint: #938c7d;
+  --brand-foreground: #ffffff; /* 4.67:1 on --brand (WCAG AA) */
+  --faint: #6b6457; /* ≥ 4.5:1 on paper, muted and card (WCAG AA) */
   --border-strong: #d9cfba;
 
   /* Item-type accents (icons, dashboard bars) */
@@ -61,7 +61,7 @@
   --muted-foreground: #6b6358;
   --accent: #f3eee3;
   --accent-foreground: #1c1a17;
-  --destructive: #c2412d;
+  --destructive: #b23a28; /* ≥ 4.5:1 on white and on its own 10% tint */
   --border: #e7e0d1;
   --input: #d9cfba;
   --ring: #9a6a3c;
@@ -86,7 +86,7 @@
   --brand-deep: #b87b3e;
   --brand-soft: rgb(213 154 93 / 0.14);
   --brand-foreground: #1c1409;
-  --faint: #716c63;
+  --faint: #9a948a; /* ≥ 4.5:1 on the dark surfaces (WCAG AA) */
   --border-strong: #3a3741;
 
   --type-login: #d59a5d;
@@ -133,8 +133,8 @@
   --brand: #9a6a3c;
   --brand-deep: #7c5430;
   --brand-soft: #f1e6d7;
-  --brand-foreground: #1c1a17;
-  --faint: #938c7d;
+  --brand-foreground: #ffffff; /* 4.67:1 on --brand (WCAG AA) */
+  --faint: #6b6457; /* ≥ 4.5:1 on paper, muted and card (WCAG AA) */
   --border-strong: #d9cfba;
   --background: #faf8f3;
   --foreground: #1c1a17;
@@ -338,4 +338,14 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Sonner's light rich colours fall below WCAG AA (4.5:1) on their tinted
+   backgrounds; same hues, darker text. Sonner injects its CSS at runtime, after
+   this file, hence the extra "html" for specificity. */
+html [data-sonner-toaster][data-sonner-theme="light"] {
+  --success-text: hsl(140, 100%, 22%);
+  --info-text: hsl(210, 92%, 36%);
+  --warning-text: hsl(31, 92%, 30%);
+  --error-text: hsl(360, 100%, 38%);
 }

@@ -79,11 +79,12 @@ function AccountMenu({ initials, email }: VaultHeaderProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="bg-brand-soft text-brand hover:ring-brand/40 flex size-[38px] shrink-0 items-center justify-center rounded-[10px] text-[13px] font-bold ring-1 ring-transparent transition-shadow outline-none focus-visible:ring-2"
-        aria-label="Account menu"
+        className="bg-brand-soft text-brand-deep dark:text-brand hover:ring-brand/40 flex size-[38px] shrink-0 items-center justify-center rounded-[10px] text-[13px] font-bold ring-1 ring-transparent transition-shadow outline-none focus-visible:ring-2"
         title={email}
       >
+        {/* The name comes from the content: the visible initials, then "account menu". */}
         {initials}
+        <span className="sr-only"> account menu</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">
         <div className="px-2 py-1.5">

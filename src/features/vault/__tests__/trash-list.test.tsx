@@ -84,7 +84,7 @@ describe("TrashList", () => {
 
   it("asks before deleting forever", async () => {
     renderTrash([row]);
-    await userEvent.click(await screen.findByRole("button", { name: "Delete Old forum forever" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete forever: Old forum" }));
     expect(purgeVaultItemAction).not.toHaveBeenCalled();
 
     expect(await screen.findByRole("heading", { name: "Delete forever?" })).toBeDefined();
