@@ -279,6 +279,8 @@ export async function setRecoveryKeyAction(input: {
         recoveryWrappedKey: data.recoveryWrappedKey,
         recoveryIv: data.recoveryIv,
         recoveryCreatedAt: new Date(),
+        // A new key: confirmed again once the user says they saved it.
+        recoveryConfirmedAt: null,
       },
     });
   });
@@ -344,4 +346,59 @@ export async function recoverVaultAction(input: {
 
   await logAudit(userId, "vault.recovery.used");
   return {};
+}
+
+// ─── Reminders (dashboard) ─────────────────────────────────────────────────
+
+/**
+ * The user ticked "I have saved my recovery key" for the key just shown (at
+ * setup, or after creating a new one in Settings). Only marks a key that exists.
+ */
+export async function confirmRecoveryKitSavedAction(): Promise<{ error?: string }> {
+  const session = await auth();
+  if (!session) return { error: "Not authenticated" };
+  // userId in WHERE: only the user's own vault.
+  const { count } = await db.vaultMeta.updateMany({
+    where: { userId: session.user.id, recoveryWrappedKey: { not: null } },
+    data: { recoveryConfirmedAt: new Date() },
+  });
+  if (count === 0) return { error: "There's no recovery key to confirm." };
+  return {};
+}
+
+export interface VaultReminders {
+  /** "missing": no recovery key; "unconfirmed": one exists but saving it wasn't confirmed. */
+  recoveryKit: "ok" | "missing" | "unconfirmed";
+  /** ISO time of the last encrypted export, from the activity log (kept 180 days), or null. */
+  lastEncryptedExportAt: string | null;
+}
+
+/** What the dashboard reminds the user about (src/lib/reminders.ts). */
+export async function getVaultRemindersAction(): Promise<VaultReminders | null> {
+  const session = await auth();
+  if (!session) return null;
+  const userId = session.user.id;
+  const [meta, lastExport] = await Promise.all([
+    db.vaultMeta.findUnique({
+      where: { userId },
+      select: { recoveryWrappedKey: true, recoveryConfirmedAt: true },
+    }),
+    db.auditLog.findFirst({
+      where: {
+        userId,
+        action: "vault.export",
+        metadata: { path: ["format"], equals: "encrypted-json" },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    }),
+  ]);
+  return {
+    recoveryKit: !meta?.recoveryWrappedKey
+      ? "missing"
+      : meta.recoveryConfirmedAt
+        ? "ok"
+        : "unconfirmed",
+    lastEncryptedExportAt: lastExport?.createdAt.toISOString() ?? null,
+  };
 }

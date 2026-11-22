@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Copy, Download, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { copySecret, COPIED_TOAST } from "@/lib/clipboard";
 import { downloadFile } from "@/lib/download";
+import { confirmRecoveryKitSavedAction } from "@/server/vault-actions";
 
 interface RecoveryKitDisplayProps {
   /** The recovery key text (XXXX-XXXX-…). Shown once; never stored by the app. */
@@ -39,6 +40,20 @@ export function RecoveryKitDisplay({
   doneLabel = "Continue",
 }: RecoveryKitDisplayProps) {
   const [saved, setSaved] = useState(false);
+  const [isPending, startTransition] = useTransition();
+
+  // Record that this key was saved (the dashboard stops reminding), then go on.
+  // A failure to record it only means the reminder stays; it never blocks.
+  function done() {
+    startTransition(async () => {
+      try {
+        await confirmRecoveryKitSavedAction();
+      } catch {
+        // keep going
+      }
+      onDone();
+    });
+  }
 
   async function copy() {
     try {
@@ -95,7 +110,7 @@ export function RecoveryKitDisplay({
         <span>I have saved my recovery key somewhere safe.</span>
       </label>
 
-      <Button type="button" className="w-full" disabled={!saved} onClick={onDone}>
+      <Button type="button" className="w-full" disabled={!saved || isPending} onClick={done}>
         {doneLabel}
       </Button>
     </div>

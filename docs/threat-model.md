@@ -290,7 +290,9 @@ folder names.
   folder's name), **created/updated times**, and **when it was moved to Trash** (`deletedAt`;
   trashed items are purged 30 days later); the ciphertext reveals roughly how large each item
   is, and the row count reveals how many items there are;
-- vault metadata: salt, KDF parameters, the wrapped vault key (two copies with a recovery key) and
+- vault metadata: when the recovery key was created and when the user confirmed saving it
+  (`recoveryCreatedAt`, `recoveryConfirmedAt`, for the dashboard reminder), salt, KDF parameters,
+  the wrapped vault key (two copies with a recovery key) and
   the verification blob;
 - the TOTP secret (encrypted with a server key the server holds) and backup-code hashes;
 - for each passkey: its credential id, public key, signature counter, name, and when it was added

@@ -4,6 +4,8 @@ import { Activity, Download, LogIn, Shield, Trash2, Upload } from "lucide-react"
 import { AuthenticatorIcon, FlatKeyIcon, PadlockIcon } from "@/components/shared/design-icons";
 import { getVaultStatsAction } from "@/server/settings-actions";
 import { getRecentActivityAction } from "@/server/activity-actions";
+import { getVaultRemindersAction } from "@/server/vault-actions";
+import { VaultReminders } from "@/features/vault/vault-reminders";
 import { VaultHealthScore } from "@/features/vault/vault-health-score";
 import { TYPE_META } from "@/features/vault/vault-item-types";
 import { relativeTime } from "@/lib/relative-time";
@@ -41,7 +43,11 @@ export default async function DashboardPage() {
   const session = await auth();
   if (!session) redirect("/auth/signin");
 
-  const [stats, activity] = await Promise.all([getVaultStatsAction(), getRecentActivityAction()]);
+  const [stats, activity, reminders] = await Promise.all([
+    getVaultStatsAction(),
+    getRecentActivityAction(),
+    getVaultRemindersAction(),
+  ]);
   const recent = Array.isArray(activity) ? activity.slice(0, RECENT_ACTIVITY_COUNT) : [];
   const types = Object.entries(TYPE_META) as [VaultItemType, (typeof TYPE_META)[VaultItemType]][];
 
@@ -53,6 +59,8 @@ export default async function DashboardPage() {
           Here&apos;s how your vault is doing today.
         </p>
       </div>
+
+      {reminders && <VaultReminders userId={session.user.id} reminders={reminders} />}
 
       <div className="mb-5 sm:mb-6">
         <VaultHealthScore />

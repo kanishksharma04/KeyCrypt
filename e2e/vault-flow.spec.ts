@@ -246,6 +246,15 @@ test("sign up, store four items, change master password, and read them all back"
   await expect(page).toHaveURL(/\/vault\/dashboard$/);
   await expect(page.getByRole("heading", { name: "Vault health" })).toBeVisible();
 
+  // Reminders: the recovery key was confirmed at setup, so no nagging about it; there
+  // has been no encrypted export yet, so that reminder shows until dismissed.
+  await expect(page.getByText(/no recovery key|confirmed saving your recovery key/)).toHaveCount(0);
+  await expect(
+    page.getByText("You haven't downloaded an encrypted export yet.", { exact: false })
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss the export reminder for 90 days" }).click();
+  await expect(page.getByText(/downloaded an encrypted export/)).toHaveCount(0);
+
   // Opt-in breached-password check: the CSP lets the browser call the range API,
   // and only 5-hex-char prefixes go out. (Stubbed here: no real network call.)
   const { createHash } = await import("crypto");

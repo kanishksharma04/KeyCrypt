@@ -188,6 +188,9 @@ model VaultMeta {
   recoveryWrappedKey String?   @db.Text
   recoveryIv         String?
   recoveryCreatedAt  DateTime?
+  // When the user confirmed saving the current recovery key ("I have saved my
+  // recovery key"). Null until then, and again after the key is replaced.
+  recoveryConfirmedAt DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
