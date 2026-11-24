@@ -38,6 +38,16 @@ KeyCrypt has **not** had an independent audit yet. Findings go through
 Out of scope for a crypto review, but listed in the threat model: hosting, the database, email
 delivery, and the browser itself.
 
+### Size budget
+
+The crypto core is kept small on purpose, so it can be read end to end. `pnpm check:budget`
+(run in CI) counts code lines in `src/lib/crypto`: non-blank lines that aren't only a comment,
+without tests and without the EFF wordlist (data, checked by a test).
+
+**Budget: 1,785 code lines** (measured at 1,550 on 24 November 2026, plus about 15%). The number
+lives in `scripts/lib/crypto-budget.mjs`; raising it needs an ADR in [docs/adr](adr/) that explains
+what auditors gain from reading more. `pnpm check:budget --files` lists lines per file.
+
 ## 2. Getting started
 
 Requirements: Node 22 or newer, pnpm 11, PostgreSQL 16 (or Docker for the bundled test database).

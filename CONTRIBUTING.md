@@ -31,6 +31,7 @@ Emails are printed to the console in development, so sign-up works without SMTP.
 | `pnpm test:integration` | Server actions against a real PostgreSQL; needs `DATABASE_URL_TEST` (its database name must contain `test`) |
 | `pnpm test:e2e`         | Playwright against a production build, including the accessibility checks in `e2e/a11y.spec.ts`             |
 | `pnpm test:extension`   | The browser extension, loaded in Chromium                                                                   |
+| `pnpm check:budget`     | The crypto core's size budget (see [Crypto size budget](#crypto-size-budget))                               |
 
 `typecheck`, `lint` and `test` must pass before every commit. Run `test:integration` when you change
 server code, schemas or migrations, and `test:e2e` when you change a user flow. Tests live next to
@@ -75,6 +76,20 @@ If your change alters what the server stores or can see, update the README's sec
 note in the same pull request. Changes to `src/lib/crypto` should also update the
 [review pack](docs/security-review.md) and, for new constructions, the test vectors
 (`node scripts/generate-test-vectors.mjs`).
+
+## Crypto size budget
+
+The code in `src/lib/crypto` is what an auditor has to read line by line, so it has a size budget.
+`pnpm check:budget` counts its code lines (not blank lines, comments, tests or the EFF wordlist)
+and fails above the budget; CI runs it on every push and pull request. The budget and how it was
+set are in [docs/security-review.md](docs/security-review.md#size-budget).
+
+- Prefer removing or simplifying crypto code to adding it.
+- A change that widens what an auditor must review (a new primitive, key, format or AAD, or code
+  that pushes the core past its budget) comes with an ADR in [docs/adr](docs/adr/). Tick the box
+  in the pull request template.
+- To raise the budget, change `CRYPTO_BUDGET` in `scripts/lib/crypto-budget.mjs` and the number in
+  the review pack in the same pull request as that ADR.
 
 ## Licence
 

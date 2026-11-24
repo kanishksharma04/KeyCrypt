@@ -13,6 +13,9 @@
 ## Security checklist
 
 - [ ] Cryptography stays in `src/lib/crypto` and is imported only via `@/lib/crypto`
+- [ ] `pnpm check:budget` passes (the crypto core stays within its size budget)
+- [ ] This change widens what an auditor must review, and an ADR is included (leave unticked if it
+      doesn't widen it)
 - [ ] The server still never receives the master password, the vault key or decrypted data
 - [ ] Every new server action calls `auth()`, `safeParse`s its input and scopes queries by the user
 - [ ] Nothing secret is logged, toasted or sent anywhere new

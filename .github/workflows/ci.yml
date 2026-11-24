@@ -68,6 +68,10 @@ jobs:
       - name: Lint
         run: pnpm lint --max-warnings 0
 
+      # Fails when src/lib/crypto grows past its budget (scripts/lib/crypto-budget.mjs).
+      - name: Crypto size budget
+        run: pnpm check:budget --files
+
       # Fails below the thresholds in vitest.config.ts (src/lib, stricter for src/lib/crypto).
       - name: Unit tests with coverage
         run: pnpm test:coverage

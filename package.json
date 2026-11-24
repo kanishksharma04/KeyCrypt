@@ -12,6 +12,7 @@
     "vercel-build": "node scripts/vercel-build.mjs",
     "start": "next start",
     "check:env": "node scripts/check-env.mjs",
+    "check:budget": "node scripts/check-crypto-budget.mjs",
     "lint": "eslint",
     "lint:fix": "eslint --fix",
     "format": "prettier --write .",
