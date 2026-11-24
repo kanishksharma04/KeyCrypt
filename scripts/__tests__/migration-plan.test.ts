@@ -53,6 +53,13 @@ describe("planMigrations", () => {
     });
   });
 
+  it("never migrates with SKIP_MIGRATIONS=1, even in production", () => {
+    expect(
+      planMigrations({ VERCEL_ENV: "production", DATABASE_URL: PROD_POOLED, SKIP_MIGRATIONS: "1" })
+    ).toEqual({ migrate: false, reason: "SKIP_MIGRATIONS=1" });
+    expect(planMigrations({ VERCEL_ENV: "production", SKIP_MIGRATIONS: "1" }).migrate).toBe(false);
+  });
+
   it("fails a production build without DATABASE_URL", () => {
     expect(() => planMigrations({ VERCEL_ENV: "production" })).toThrow(/DATABASE_URL is not set/);
   });

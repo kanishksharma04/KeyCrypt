@@ -353,7 +353,10 @@ browser.
   path, including the unlock page's code and the Argon2id worker that no signed-out page
   references, so anyone can check that a deployment serves the published build
   ([verifying builds](verifying-builds.md)); that catches a server serving different code, not a
-  compromised build pipeline, and only for the responses the checker receives.
+  compromised build pipeline, and only for the responses the checker receives. Since 0.4.0 the
+  hosted demo is deployed from exactly the output the release workflow hashed (`vercel deploy
+--prebuilt`), CI fails if two builds of one commit differ, and the manifest and Docker image
+  carry keyless Sigstore signatures naming the workflow and tag that built them.
 - **A compromised device.** Malware, keyloggers, malicious browser extensions or someone with
   access to an unlocked browser can read the master password or decrypted data. KeyCrypt can't
   protect secrets on a device the attacker controls.

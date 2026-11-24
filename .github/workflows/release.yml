@@ -2,7 +2,9 @@ name: Release
 
 # Pushing a version tag (e.g. v0.2.0) checks that it matches package.json, runs
 # the checks, then publishes a GitHub Release whose notes are that version's
-# section of CHANGELOG.md (scripts/changelog-section.mjs).
+# section of CHANGELOG.md (scripts/changelog-section.mjs). The deploy job then
+# builds production once, hashes and signs that build, and deploys exactly it
+# (docs/release-process.md, docs/verifying-builds.md).
 
 on:
   push:
@@ -117,22 +119,48 @@ jobs:
             --title "KeyCrypt $TAG" \
             --notes-file "$RUNNER_TEMP/notes.md"
 
-  build-manifest:
-    name: Attach the build manifest
-    # SHA-256 of every file in .next/static, so anyone can check that a deployment
-    # serves this release's code (docs/verifying-builds.md).
+  deploy:
+    name: Build once, hash, sign and deploy to production
+    # Production serves exactly the files this job hashes: it builds the Vercel
+    # Build Output here (`vercel build --prod`), hashes and signs it, applies
+    # migrations, then uploads that same output (`vercel deploy --prebuilt --prod`).
+    # Vercel's own Git builds no longer deploy main (vercel.json), because its
+    # hosted build of v0.3.0 produced different files (docs/verifying-builds.md).
     needs: release
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    # Holds PRODUCTION_DATABASE_URL; add required reviewers here to gate deploys.
+    environment: production
     permissions:
-      # Upload the manifest to the release.
+      # Upload the manifest and its signature to the release.
       contents: write
+      # Keyless signing: GitHub's OIDC token proves this workflow signed it.
+      id-token: write
     env:
       NEXT_TELEMETRY_DISABLED: "1"
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+
+      # Names only; never print the values.
+      - name: Check the deploy settings
+        env:
+          NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${{ secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PRODUCTION_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+        run: |
+          missing=""
+          for name in NEXT_SERVER_ACTIONS_ENCRYPTION_KEY VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID PRODUCTION_DATABASE_URL; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing secrets:$missing. See docs/release-process.md."
+            exit 1
+          fi
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with:
@@ -146,30 +174,79 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Server-action IDs in the client chunks come from this key, so it must be the
-      # production deployment's. Without it the manifest couldn't match, so don't publish one.
-      - name: Check the build settings
-        env:
-          ACTIONS_KEY: ${{ secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY }}
-        run: |
-          if [ -z "$ACTIONS_KEY" ]; then
-            echo "::error::Set the NEXT_SERVER_ACTIONS_ENCRYPTION_KEY secret (the production value) to publish a build manifest. See docs/verifying-builds.md."
-            exit 1
-          fi
+      - name: Install the Vercel CLI
+        run: npm install --global vercel@58.9.0
 
-      - name: Build
+      # Project settings (framework, build command, output). The production
+      # variables are Sensitive on Vercel and come back as placeholders, which
+      # would fail env validation, so the pulled env file is deleted: the build's
+      # environment is exactly what this workflow sets, and the deployment gets
+      # the real values from Vercel at runtime.
+      - name: Pull the Vercel project settings
         env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          rm -f .vercel/.env.production.local
+
+      # SKIP_MIGRATIONS=1 keeps the build away from the production database;
+      # migrations run in their own step below.
+      - name: Build (vercel build --prod)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          KEYCRYPT_BUILD_ID: ${{ github.sha }}
           NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${{ secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY }}
+          SKIP_MIGRATIONS: "1"
           # Validated at build time only; nothing connects during the build.
           DATABASE_URL: postgresql://build:build@localhost:5432/build
           AUTH_SECRET: build-time-placeholder-not-a-secret-0123456789
-        run: pnpm build
+        run: vercel build --prod --token="$VERCEL_TOKEN"
 
-      - name: Hash .next/static
-        run: node scripts/build-manifest.mjs
+      - name: Hash the build output
+        run: node scripts/build-manifest.mjs --vercel-output .vercel/output
 
-      - name: Attach build-manifest.sha256.json to the release
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+
+      # Keyless: the certificate names this workflow and the tag, and the
+      # signature is recorded in the public Rekor transparency log.
+      - name: Sign the manifest
+        run: |
+          cosign sign-blob --yes \
+            --bundle build-manifest.sha256.json.sigstore.json \
+            build-manifest.sha256.json
+
+      - name: Apply production migrations
+        env:
+          VERCEL_ENV: production
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+        run: node scripts/vercel-build.mjs --migrate-only
+
+      - name: Deploy the hashed output to production
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      - name: Attach the manifest and its signature to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release upload "$TAG" build-manifest.sha256.json --repo "$GITHUB_REPOSITORY" --clobber
+        run: |
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            build-manifest.sha256.json build-manifest.sha256.json.sigstore.json
+
+      # PRODUCTION_URL is a repository variable (not a secret), e.g. the demo's address.
+      - name: Check production serves the hashed build
+        if: vars.PRODUCTION_URL != ''
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if node scripts/verify-deployment.mjs "$PRODUCTION_URL" --manifest build-manifest.sha256.json --verify-signature; then
+              exit 0
+            fi
+            echo "Not matching yet (attempt $attempt); waiting for the alias to switch."
+            sleep 20
+          done
+          exit 1

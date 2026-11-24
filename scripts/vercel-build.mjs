@@ -3,6 +3,13 @@
 // Production deployments apply pending Prisma migrations before building, so the
 // deployed code never runs against an older schema.
 //
+// KeyCrypt's own production is built by the release workflow
+// (.github/workflows/release.yml) with `vercel build --prod` and SKIP_MIGRATIONS=1,
+// so building never touches the production database. The same workflow then
+// runs `node scripts/vercel-build.mjs --migrate-only` with VERCEL_ENV=production
+// and the production DATABASE_URL, right before `vercel deploy --prebuilt --prod`.
+// SKIP_MIGRATIONS=1 skips migrations in any build.
+//
 // Preview deployments only build, unless opted in with PREVIEW_MIGRATIONS=1 on
 // the Preview environment. Then they migrate their own database first, so a
 // branch's migration is tried on a preview database before it reaches
@@ -39,11 +46,13 @@ function capture(command, env) {
   return { ok: result.status === 0, output };
 }
 
-run("prisma generate");
+const migrateOnly = process.argv.includes("--migrate-only");
+
+if (!migrateOnly) run("prisma generate");
 
 // Report missing production settings by name (never values). Report only: the
 // build carries on, and src/lib/env.ts still fails start-up without the essentials.
-if (process.env.VERCEL_ENV === "production") {
+if (process.env.VERCEL_ENV === "production" && !migrateOnly) {
   console.log("Production settings (pnpm check:env):");
   console.log(formatEnvReport(checkEnv(process.env)));
 }
@@ -65,4 +74,8 @@ if (plan.migrate) {
   console.log(`Skipping prisma migrate deploy (${plan.reason}).`);
 }
 
-run("next build");
+if (migrateOnly) {
+  if (!plan.migrate) throw new Error(`--migrate-only, but nothing to migrate (${plan.reason}).`);
+} else {
+  run("next build");
+}

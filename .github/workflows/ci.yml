@@ -94,6 +94,52 @@ jobs:
       - name: Build
         run: pnpm build
 
+  reproducible:
+    name: Reproducible build
+    # Builds the same commit twice, the second time from a separate checkout at
+    # another path, and fails if any file in /_next/static or sw.js differs.
+    # Release manifests are only worth publishing if the build is deterministic.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      KEYCRYPT_BUILD_ID: ${{ github.sha }}
+      # A fixed, public test key: it only has to be the same for both builds.
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: cmVwcm9kdWNpYmxlLWJ1aWxkLXRlc3Qta2V5LTAxMjM=
+      DATABASE_URL: postgresql://build:build@localhost:5432/build
+      AUTH_SECRET: build-time-placeholder-not-a-secret-0123456789
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 11.9.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: First build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          node scripts/build-manifest.mjs --out "$RUNNER_TEMP/first.json"
+
+      - name: Second build, from another path
+        run: |
+          second="$RUNNER_TEMP/second-checkout"
+          git worktree add --detach "$second" HEAD
+          cd "$second"
+          pnpm install --frozen-lockfile
+          pnpm build
+          node scripts/build-manifest.mjs --out "$RUNNER_TEMP/second.json"
+
+      - name: Compare
+        run: node scripts/compare-manifests.mjs "$RUNNER_TEMP/first.json" "$RUNNER_TEMP/second.json"
+
   e2e:
     name: End-to-end (Playwright)
     runs-on: ubuntu-latest

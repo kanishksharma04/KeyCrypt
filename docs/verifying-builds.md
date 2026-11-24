@@ -60,24 +60,60 @@ top-level `"use server"` modules with no closed-over values, but treat the key a
 anyway: keep it in the hosting provider's settings and in the repository's Actions secrets.
 
 **Tested:** two clean `next build` runs on the same machine (macOS, arm64) with the same build ID
-and actions key gave identical manifests, with the same or different `NEXT_PUBLIC_APP_URL`. **Not yet verified:** identical
-output across operating systems, and that Vercel's build environment produces the same files as
-the GitHub Actions runner. Check the first release's manifest against the production deployment
-before relying on it.
+and actions key gave identical manifests, with the same or different `NEXT_PUBLIC_APP_URL`. CI
+checks this on every push: the "Reproducible build" job builds each commit twice, the second time
+from a separate checkout at another path, and fails if any file in `/_next/static` or `sw.js`
+differs (`scripts/compare-manifests.mjs`). On 24 November 2026 the CI recipe was also dry-run
+locally: two builds from different paths gave identical manifests (87 files), and `vercel build
+--prod` with the same inputs produced the same 87 files plus `/_next/static/not-found.txt`, which
+the Vercel output adds. That file is hashed and deployed like the rest.
+
+**Found on v0.3.0:** Vercel's own build of the tagged commit did **not** match the release
+manifest: only 4 of 84 files had the same hash. Ruled out, one at a time: the checkout path,
+Vercel's environment variables, `NOW_BUILDER`, the deployment ID, the Node and pnpm versions, and
+the build cache (a Vercel rebuild without cache gave the same chunks as before). The difference
+comes from inside Vercel's hosted build service, which can't be inspected. So production no longer
+uses it: see the next section.
+
+## How production gets its build
+
+Since 0.4.0, the hosted demo is deployed only by the release workflow, from the files it hashed
+(`.github/workflows/release.yml`, job "Build once, hash, sign and deploy to production"):
+
+1. `vercel pull` (project settings only: the pulled environment file is deleted, because Vercel
+   returns placeholders for Sensitive variables) and **`vercel build --prod`** on the GitHub
+   Actions runner, with the production actions key, the build ID set to the tagged commit and
+   `SKIP_MIGRATIONS=1` (the build never touches the production database). Nothing the build
+   outputs depends on the other production settings: the server reads them, including
+   `NEXT_PUBLIC_APP_URL`, at runtime.
+2. `node scripts/build-manifest.mjs --vercel-output .vercel/output` hashes that **Build Output**,
+   the exact files that will be uploaded.
+3. **cosign** signs the manifest (keyless, see [Signatures](#signatures)).
+4. `node scripts/vercel-build.mjs --migrate-only` applies pending Prisma migrations to the
+   production database. This is now the only place production migrations run, right before the
+   deploy, so the new code never meets an older schema.
+5. **`vercel deploy --prebuilt --prod`** uploads that same output. Vercel doesn't build it again.
+6. The manifest and its signature are attached to the GitHub Release, and the workflow runs
+   `verify:deployment --verify-signature` against production when the `PRODUCTION_URL` repository
+   variable is set.
+
+`vercel.json` sets `git.deploymentEnabled.main` to `false`, so Vercel's Git integration no longer
+deploys `main` (production). Between releases, production stays on the last release. Preview
+deployments of other branches are unchanged.
 
 ## Publishing (maintainers)
 
-The release workflow (`.github/workflows/release.yml`, job "Attach the build manifest") runs on
-every `v*.*.*` tag, after the GitHub Release is created. It builds with the production settings,
-hashes `.next/static` and uploads `build-manifest.sha256.json` to the release. It needs, set by
-hand:
+The release workflow's deploy job (above) runs on every `v*.*.*` tag, after the GitHub Release is
+created. The secrets it needs are listed in [release-process.md](release-process.md#secrets-it-needs);
+the one that decides whether the manifest can match is:
 
-- the repository secret **`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`**: the same value as the production
-  deployment's environment variable (a random 32-byte key, base64:
-  `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`).
+- **`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`**: the same value as the production deployment's
+  environment variable (a random 32-byte key, base64:
+  `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`). Since production
+  now runs the build made in CI, the key used at build time is the one in the GitHub secret; keep
+  the Vercel variable equal to it so server actions keep working across deployments.
 
-Without it, the job fails instead of publishing a manifest that couldn't match. Production must
-then be deployed from the tagged commit with the same key.
+Without any of its secrets, the job fails before building, and nothing is deployed.
 
 **The Docker image** (`ghcr.io/kanishksharma04/keycrypt`) can't use that key: anything in a
 public image is public, and a build stores its key in `.next/server/server-reference-manifest.json`.
@@ -87,6 +123,37 @@ release manifest. To verify a container, hash the image's own files instead
 from the tag. Because the image's key is readable by anyone who pulls it, it protects nothing.
 That is fine for KeyCrypt, which has no inline server actions that close over values.
 
+## Signatures
+
+Since 0.4.0, releases are signed with [Sigstore](https://www.sigstore.dev/) keyless signing:
+GitHub's OIDC token proves which workflow, repository and tag produced a signature, and every
+signature is recorded in the public Rekor transparency log. There is no long-lived signing key to
+leak. Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) to check
+them.
+
+**The build manifest** (`build-manifest.sha256.json.sigstore.json` is attached to each release):
+
+```bash
+gh release download v0.4.0 -R kanishksharma04/KeyCrypt \
+  -p build-manifest.sha256.json -p build-manifest.sha256.json.sigstore.json
+cosign verify-blob build-manifest.sha256.json \
+  --bundle build-manifest.sha256.json.sigstore.json \
+  --certificate-identity "https://github.com/kanishksharma04/KeyCrypt/.github/workflows/release.yml@refs/tags/v0.4.0" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+**The Docker image** (signed by digest, so every tag and platform of that push is covered):
+
+```bash
+cosign verify ghcr.io/kanishksharma04/keycrypt:0.4.0 \
+  --certificate-identity "https://github.com/kanishksharma04/KeyCrypt/.github/workflows/docker-publish.yml@refs/tags/v0.4.0" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Both print `Verified OK` (the image check prints the verified signatures as JSON). A signature
+says which workflow built the file from which tag. Like the manifest itself, it can't tell you
+that the workflow or the source was not compromised. v0.3.0 and earlier aren't signed.
+
 ## Verifying a deployment
 
 ```bash
@@ -95,7 +162,14 @@ git clone https://github.com/kanishksharma04/KeyCrypt.git && cd KeyCrypt
 curl -s https://keycrypt.example/.well-known/keycrypt-build.json
 curl -sLO https://github.com/kanishksharma04/KeyCrypt/releases/download/v0.3.0/build-manifest.sha256.json
 node scripts/verify-deployment.mjs https://keycrypt.example --manifest build-manifest.sha256.json
+# 0.4.0 and later: also check the manifest's signature first (needs cosign)
+curl -sLO https://github.com/kanishksharma04/KeyCrypt/releases/download/v0.4.0/build-manifest.sha256.json.sigstore.json
+node scripts/verify-deployment.mjs https://keycrypt.example --manifest build-manifest.sha256.json --verify-signature
 ```
+
+`--verify-signature` runs `cosign verify-blob` and accepts only a signature made by the release
+workflow of `kanishksharma04/KeyCrypt` for a version tag (`--signer-repo owner/name` for a fork;
+`--bundle <file>` if the bundle isn't next to the manifest). It fails if cosign isn't installed.
 
 `/.well-known/keycrypt-build.json` reports the deployment's version and build ID. The script:
 

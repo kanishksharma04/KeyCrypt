@@ -4,7 +4,9 @@ name: Docker image
 # linux/amd64 and linux/arm64 and push it to GitHub Container Registry as
 # ghcr.io/<owner>/keycrypt:<version>, :<major>.<minor> and :latest, with build
 # provenance and an SBOM attached. The image's build ID is the tagged commit
-# (docs/verifying-builds.md). Every action is pinned to a commit SHA.
+# (docs/verifying-builds.md). The pushed image is signed with keyless cosign
+# (Sigstore), so anyone can check it came from this workflow for a version tag.
+# Every action is pinned to a commit SHA.
 
 on:
   push:
@@ -27,6 +29,8 @@ jobs:
       contents: read
       # Push to ghcr.io/<owner>/keycrypt.
       packages: write
+      # Keyless signing: GitHub's OIDC token proves this workflow signed the image.
+      id-token: write
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -68,7 +72,8 @@ jobs:
             org.opencontainers.image.licenses=MIT
             org.opencontainers.image.documentation=https://github.com/${{ github.repository }}#self-hosting-with-docker
 
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -85,3 +90,15 @@ jobs:
           sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+
+      # Signs the image by digest (covers every platform and tag), keyless, with
+      # the signature recorded in the public Rekor transparency log.
+      - name: Sign the image
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"

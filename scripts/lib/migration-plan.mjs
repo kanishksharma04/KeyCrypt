@@ -45,7 +45,10 @@ export function databaseHost(value) {
  */
 
 /**
- * Production builds always migrate. Preview builds migrate only when opted in
+ * SKIP_MIGRATIONS=1 never migrates: the release workflow builds the production
+ * output in CI with it and applies migrations in a separate, explicit step
+ * (docs/release-process.md). Otherwise production builds always migrate.
+ * Preview builds migrate only when opted in
  * with PREVIEW_MIGRATIONS=1, and only after checking that the preview database
  * is not the production one: PRODUCTION_DATABASE_HOST (the production database's
  * host name, not a secret) must be set and differ from the preview's hosts.
@@ -55,6 +58,10 @@ export function databaseHost(value) {
  */
 export function planMigrations(env) {
   const vercelEnv = env.VERCEL_ENV;
+
+  if (env.SKIP_MIGRATIONS === "1") {
+    return { migrate: false, reason: "SKIP_MIGRATIONS=1" };
+  }
 
   if (vercelEnv === "production") {
     if (!env.DATABASE_URL) throw new Error("DATABASE_URL is not set; cannot apply migrations.");

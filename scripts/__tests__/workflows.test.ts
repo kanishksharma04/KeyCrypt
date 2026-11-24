@@ -46,3 +46,66 @@ describe("docker-publish.yml", () => {
     expect(text).toContain("KEYCRYPT_BUILD_ID=${{ github.sha }}");
   });
 });
+
+describe("release.yml: production gets exactly the build it hashed", () => {
+  const text = workflows.find((w) => w.name === "release.yml")?.text ?? "";
+  const deploy = text.slice(text.indexOf("\n  deploy:"));
+  const at = (needle: string) => {
+    const i = deploy.indexOf(needle);
+    expect(i, needle).toBeGreaterThan(-1);
+    return i;
+  };
+
+  it("builds, hashes, signs, migrates and deploys in that order, from one output", () => {
+    const build = at("run: vercel build --prod");
+    const hash = at("node scripts/build-manifest.mjs --vercel-output .vercel/output");
+    const sign = at("cosign sign-blob --yes");
+    const migrate = at("node scripts/vercel-build.mjs --migrate-only");
+    const ship = at("run: vercel deploy --prebuilt --prod");
+    const upload = at("build-manifest.sha256.json build-manifest.sha256.json.sigstore.json");
+    expect(build < hash && hash < sign && sign < migrate && migrate < ship && ship < upload).toBe(
+      true
+    );
+    // Only one build in the job, and nothing rebuilds before deploying.
+    expect(deploy.match(/run: .*(vercel build|pnpm build|next build)/g)).toHaveLength(1);
+  });
+
+  it("never migrates during the build, and pins the CLI and cosign", () => {
+    const buildStep = deploy.slice(deploy.indexOf("- name: Build (vercel build --prod)"));
+    expect(buildStep.slice(0, buildStep.indexOf("run:"))).toContain('SKIP_MIGRATIONS: "1"');
+    expect(deploy).toContain("npm install --global vercel@58.9.0");
+    expect(deploy).toContain("cosign-release: v3.1.5");
+    expect(deploy).toMatch(
+      /permissions:\n {6}# .*\n {6}contents: write\n {6}# .*\n {6}id-token: write/
+    );
+    expect(deploy).toContain("environment: production");
+    // Vercel returns placeholders for Sensitive variables; the build must not see them.
+    expect(at("rm -f .vercel/.env.production.local")).toBeLessThan(at("run: vercel build --prod"));
+  });
+});
+
+describe("docker-publish.yml: the image is signed", () => {
+  const text = workflows.find((w) => w.name === "docker-publish.yml")?.text ?? "";
+  it("signs the pushed digest keyless, with id-token: write", () => {
+    expect(text).toContain("id-token: write");
+    expect(text).toContain('cosign sign --yes "${IMAGE}@${DIGEST}"');
+    expect(text).toContain("DIGEST: ${{ steps.build.outputs.digest }}");
+  });
+});
+
+describe("ci.yml: builds are reproducible", () => {
+  const text = workflows.find((w) => w.name === "ci.yml")?.text ?? "";
+  it("builds twice from different paths and compares the manifests", () => {
+    const job = text.slice(text.indexOf("\n  reproducible:"), text.indexOf("\n  e2e:"));
+    expect(job.match(/pnpm build/g)).toHaveLength(2);
+    expect(job).toContain("git worktree add --detach");
+    expect(job).toContain("node scripts/compare-manifests.mjs");
+  });
+});
+
+describe("vercel.json", () => {
+  it("keeps Vercel's Git builds from deploying production (main)", () => {
+    const config = JSON.parse(readFileSync(resolve(__dirname, "../../vercel.json"), "utf8"));
+    expect(config.git.deploymentEnabled.main).toBe(false);
+  });
+});

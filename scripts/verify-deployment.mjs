@@ -3,7 +3,14 @@
 //
 //   node scripts/verify-deployment.mjs <url> [--manifest build-manifest.sha256.json]
 //                                      [--pages /,/auth/signin,/offline]
+//                                      [--verify-signature [--bundle <file>]
+//                                       [--signer-repo owner/name]]
 //
+// 0. With --verify-signature, the manifest's Sigstore signature is checked first
+//    with cosign (which must be installed): it must have been signed by the
+//    release workflow of the signer repository (default kanishksharma04/KeyCrypt)
+//    for a version tag. The bundle defaults to <manifest>.sigstore.json, as
+//    attached to each release since 0.4.0.
 // 1. The build ID the deployment reports must be the manifest's.
 // 2. EVERY file the manifest lists (all of /_next/static, plus /sw.js) is
 //    downloaded by its path and hashed. That covers code no signed-out page
@@ -14,8 +21,16 @@
 //
 // Exit code 0 only when nothing is mismatched, missing or extra; 1 otherwise.
 
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { assertManifest, scriptPaths, sha256, verifyAgainstManifest } from "./lib/build-verify.mjs";
+import {
+  assertManifest,
+  cosignVerifyBlobArgs,
+  DEFAULT_SIGNER_REPO,
+  scriptPaths,
+  sha256,
+  verifyAgainstManifest,
+} from "./lib/build-verify.mjs";
 
 // Pages a signed-out visitor can load. Signed-in pages (/vault/...) redirect to
 // sign-in, so their code is checked through step 2 instead.
@@ -33,9 +48,8 @@ if (!base || base.startsWith("--")) {
   process.exit(1);
 }
 const origin = new URL(base).origin;
-const manifest = assertManifest(
-  JSON.parse(readFileSync(arg("--manifest", "build-manifest.sha256.json"), "utf8"))
-);
+const manifestPath = arg("--manifest", "build-manifest.sha256.json");
+const manifest = assertManifest(JSON.parse(readFileSync(manifestPath, "utf8")));
 const pages = arg("--pages", DEFAULT_PAGES.join(","))
   .split(",")
   .map((p) => p.trim())
@@ -52,6 +66,27 @@ async function get(url) {
 }
 
 let failed = false;
+
+// 0. The manifest's signature (optional).
+if (process.argv.includes("--verify-signature")) {
+  const bundlePath = arg("--bundle", `${manifestPath}.sigstore.json`);
+  const repo = arg("--signer-repo", DEFAULT_SIGNER_REPO);
+  const result = spawnSync("cosign", cosignVerifyBlobArgs({ manifestPath, bundlePath, repo }), {
+    encoding: "utf8",
+  });
+  if (result.error?.code === "ENOENT") {
+    console.log(
+      "✗ signature: cosign isn't installed (https://docs.sigstore.dev/cosign/system_config/installation/)"
+    );
+    failed = true;
+  } else if (result.status === 0) {
+    console.log(`✓ signature: signed by ${repo}'s release workflow (Sigstore)`);
+  } else {
+    console.log(`✗ signature: cosign couldn't verify ${manifestPath} with ${bundlePath}`);
+    process.stdout.write((result.stderr || result.stdout || "").replace(/^/gm, "    "));
+    failed = true;
+  }
+}
 
 // 1. The build the deployment says it serves.
 try {

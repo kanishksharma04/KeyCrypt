@@ -37,9 +37,20 @@ function walk(dir) {
  * path it is served at (/_next/static/...), plus the public scripts
  * (PUBLIC_SCRIPTS, served at /<name>), sorted, with their SHA-256. No
  * timestamps, so the same build always gives the same manifest.
+ *
+ * For a Vercel Build Output (`vercel build`), pass `vercelOutputDir`: the files
+ * are then hashed as they will be deployed, from `<vercelOutputDir>/static`
+ * (`_next/static/...` and the public scripts); the build ID still comes from
+ * `<nextDir>/BUILD_ID`.
  */
-export function buildManifest({ nextDir, version, publicDir = "public" }) {
-  const staticDir = join(nextDir, "static");
+/**
+ * @param {{ nextDir: string, version: string, publicDir?: string, vercelOutputDir?: string }} options
+ */
+export function buildManifest({ nextDir, version, publicDir = "public", vercelOutputDir }) {
+  const staticDir = vercelOutputDir
+    ? join(vercelOutputDir, "static", "_next", "static")
+    : join(nextDir, "static");
+  if (vercelOutputDir) publicDir = join(vercelOutputDir, "static");
   const files = {};
   for (const path of walk(staticDir).sort()) {
     const url = `/_next/static/${relative(staticDir, path).split(sep).join("/")}`;
@@ -143,4 +154,54 @@ export function assertManifest(value) {
     throw new Error("Not a KeyCrypt build manifest (build-manifest.sha256.json).");
   }
   return value;
+}
+
+/** The OIDC issuer of GitHub Actions' keyless (Sigstore) signing certificates. */
+export const GITHUB_ACTIONS_ISSUER = "https://token.actions.githubusercontent.com";
+/** The repository whose release workflow signs official manifests. */
+export const DEFAULT_SIGNER_REPO = "kanishksharma04/KeyCrypt";
+
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Arguments for `cosign verify-blob` that accept a manifest only when it was
+ * signed (keyless, Sigstore) by `<repo>`'s release workflow running for a
+ * version tag. `repo` is "owner/name".
+ */
+export function cosignVerifyBlobArgs({ manifestPath, bundlePath, repo = DEFAULT_SIGNER_REPO }) {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error(`Not a GitHub repository: ${repo}`);
+  const identity =
+    `^https://github\\.com/${escapeRegExp(repo)}/\\.github/workflows/release\\.yml` +
+    `@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+$`;
+  return [
+    "verify-blob",
+    manifestPath,
+    "--bundle",
+    bundlePath,
+    "--certificate-identity-regexp",
+    identity,
+    "--certificate-oidc-issuer",
+    GITHUB_ACTIONS_ISSUER,
+  ];
+}
+
+/**
+ * Differences between two manifests' file lists: `changed` (same path,
+ * different hash), `onlyInA` and `onlyInB`. `same` only when there are none and
+ * the build IDs agree.
+ */
+export function diffManifests(a, b) {
+  const changed = [];
+  const onlyInA = [];
+  for (const [path, hash] of Object.entries(a.files)) {
+    if (!(path in b.files)) onlyInA.push(path);
+    else if (b.files[path] !== hash) changed.push(path);
+  }
+  const onlyInB = Object.keys(b.files).filter((path) => !(path in a.files));
+  return {
+    changed: changed.sort(),
+    onlyInA: onlyInA.sort(),
+    onlyInB: onlyInB.sort(),
+    same: a.buildId === b.buildId && !changed.length && !onlyInA.length && !onlyInB.length,
+  };
 }

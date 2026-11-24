@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -6,6 +6,8 @@ import { resolveBuildId } from "../lib/build-id.mjs";
 import {
   assertManifest,
   buildManifest,
+  cosignVerifyBlobArgs,
+  diffManifests,
   scriptPaths,
   sha256,
   verifyAgainstManifest,
@@ -89,6 +91,21 @@ describe("buildManifest", () => {
     // The same build gives the same manifest.
     expect(buildManifest({ ...dirs, version: "0.3.0" })).toEqual(manifest);
     expect(assertManifest(JSON.parse(JSON.stringify(manifest)))).toEqual(manifest);
+  });
+
+  it("hashes a Vercel Build Output as it will be deployed", () => {
+    const { nextDir, publicDir } = fakeBuild();
+    const expected = buildManifest({ nextDir, publicDir, version: "0.3.0" });
+    // `vercel build` copies .next/static and public/ into .vercel/output/static.
+    const out = join(nextDir, "..", ".vercel", "output");
+    cpSync(join(nextDir, "static"), join(out, "static", "_next", "static"), { recursive: true });
+    cpSync(join(publicDir, "sw.js"), join(out, "static", "sw.js"));
+    expect(buildManifest({ nextDir, vercelOutputDir: out, version: "0.3.0" })).toEqual(expected);
+
+    // A file changed in the output (not in .next) shows up.
+    writeFileSync(join(out, "static", "_next", "static", "chunks", "a.js"), "tampered");
+    const changed = buildManifest({ nextDir, vercelOutputDir: out, version: "0.3.0" });
+    expect(changed.files["/_next/static/chunks/a.js"]).toBe(sha256("tampered"));
   });
 
   it("fails when the service worker is missing", () => {
@@ -188,5 +205,71 @@ describe("assertManifest", () => {
     expect(() => assertManifest({ ...good, files: {} })).toThrow();
     expect(() => assertManifest({ ...good, files: { "/sw.js": "not-a-hash" } })).toThrow();
     expect(() => assertManifest({ ...good, files: { "sw.js": sha256("sw") } })).toThrow();
+  });
+});
+
+describe("cosignVerifyBlobArgs", () => {
+  it("accepts only the signer repository's release workflow on a version tag", () => {
+    const args = cosignVerifyBlobArgs({
+      manifestPath: "m.json",
+      bundlePath: "m.json.sigstore.json",
+    });
+    expect(args.slice(0, 4)).toEqual(["verify-blob", "m.json", "--bundle", "m.json.sigstore.json"]);
+    expect(args).toContain("https://token.actions.githubusercontent.com");
+    const identity = new RegExp(args[args.indexOf("--certificate-identity-regexp") + 1]!);
+    const wf = "https://github.com/kanishksharma04/KeyCrypt/.github/workflows";
+    expect(identity.test(`${wf}/release.yml@refs/tags/v0.4.0`)).toBe(true);
+    expect(identity.test(`${wf}/release.yml@refs/heads/main`)).toBe(false);
+    expect(identity.test(`${wf}/ci.yml@refs/tags/v0.4.0`)).toBe(false);
+    expect(
+      identity.test(`${wf.replace("KeyCrypt", "KeyCryptX")}/release.yml@refs/tags/v0.4.0`)
+    ).toBe(false);
+    expect(
+      identity.test(`${wf.replace("github.com", "githubXcom")}/release.yml@refs/tags/v1.0.0`)
+    ).toBe(false);
+  });
+
+  it("takes another signer repository and refuses anything that isn't one", () => {
+    const args = cosignVerifyBlobArgs({ manifestPath: "m", bundlePath: "b", repo: "me/fork" });
+    expect(args.join(" ")).toContain("github\\.com/me/fork/");
+    expect(() =>
+      cosignVerifyBlobArgs({ manifestPath: "m", bundlePath: "b", repo: "x; rm -rf /" })
+    ).toThrow();
+  });
+});
+
+describe("diffManifests", () => {
+  const base = {
+    format: "keycrypt-build-manifest",
+    version: 2,
+    keycryptVersion: "0",
+    buildId: SHA,
+  };
+  const a = {
+    ...base,
+    files: { "/a.js": sha256("a"), "/b.js": sha256("b"), "/c.js": sha256("c") },
+  };
+
+  it("finds nothing between identical builds", () => {
+    expect(diffManifests(a, structuredClone(a))).toEqual({
+      changed: [],
+      onlyInA: [],
+      onlyInB: [],
+      same: true,
+    });
+  });
+
+  it("lists changed files, files in only one build, and a different build ID", () => {
+    const b = {
+      ...base,
+      files: { "/a.js": sha256("a"), "/b.js": sha256("B"), "/d.js": sha256("d") },
+    };
+    expect(diffManifests(a, b)).toEqual({
+      changed: ["/b.js"],
+      onlyInA: ["/c.js"],
+      onlyInB: ["/d.js"],
+      same: false,
+    });
+    expect(diffManifests(a, { ...a, buildId: "other" }).same).toBe(false);
   });
 });

@@ -333,7 +333,11 @@ reports mismatched, missing and extra files.
 This catches a server serving different code than the published build. It doesn't catch a
 compromised build pipeline. Builds are only identical with the same
 `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, which production and the release workflow share (the Docker
-image has its own). See [docs/verifying-builds.md](docs/verifying-builds.md).
+image has its own). Since 0.4.0 the hosted demo is deployed only by the release workflow, from the
+exact output it hashed (`vercel build`, then `vercel deploy --prebuilt`), and the manifest and the
+Docker image are signed with keyless cosign (Sigstore); `--verify-signature` checks the manifest's
+signature. CI fails if two builds of the same commit differ. See
+[docs/verifying-builds.md](docs/verifying-builds.md).
 
 ## Self-hosting with Docker
 
@@ -477,7 +481,12 @@ Vercel's runtime logs and in `docker logs`:
 | `CRON_SECRET`              | `openssl rand -base64 32` (authorises the daily audit-log cron)        |
 | `OPERATOR_CONTACT`         | Your contact email or URL, shown on `/privacy` and `/terms` (optional) |
 
-3. Deploy. Production builds run `pnpm vercel-build` (`scripts/vercel-build.mjs`), which
+3. Deploy. **This repository's `vercel.json` turns off Git deployments of `main`**, because
+   KeyCrypt's own production is deployed by the release workflow from the build it hashed
+   ([docs/verifying-builds.md](docs/verifying-builds.md#how-production-gets-its-build)). For your
+   own deployment, either remove `"main": false` from `vercel.json` to let Vercel build `main`, or
+   use the release workflow with your own secrets ([docs/release-process.md](docs/release-process.md)).
+   Vercel-hosted builds run `pnpm vercel-build` (`scripts/vercel-build.mjs`), which
    applies pending migrations with `prisma migrate deploy` before `next build`, over the
    direct connection (`DIRECT_URL` if set, otherwise the Neon pooler URL without
    `-pooler`). `pnpm build` itself never migrates. If the database was created with
@@ -520,18 +529,16 @@ KeyCrypt is the verifiable, readable password manager for self-hosters and famil
 [docs/positioning.md](docs/positioning.md#roadmap)):
 
 1. **An independent security review**, starting from the [review pack](docs/security-review.md).
-2. **Deployments that match the published build**: build once in CI, deploy that output, and sign
-   the release manifest and the Docker image.
-3. **Vault integrity against a malicious server**: per-item versions and an authenticated item
+2. **Vault integrity against a malicious server**: per-item versions and an authenticated item
    list, so rollback, withholding and metadata changes are detected (threat model, "Future
    work"); plus vault-key rotation and signed shares.
-4. **Families**: shared vaults with roles, then emergency access (a trusted contact can request
+3. **Families**: shared vaults with roles, then emergency access (a trusted contact can request
    access after a waiting period you set).
-5. **For operators**: an admin page, and Bitwarden and KeePass importers.
-6. **Mobile web**: a vault that works well on phones, as a web app and PWA.
-7. **File attachments**: encrypted files attached to items. It needs blob storage, streaming
+4. **For operators**: an admin page, and Bitwarden and KeePass importers.
+5. **Mobile web**: a vault that works well on phones, as a web app and PWA.
+6. **File attachments**: encrypted files attached to items. It needs blob storage, streaming
    encryption in the browser and per-user quotas.
-8. **More maintainers.**
+7. **More maintainers.**
 
 Not planned: native mobile apps and mobile autofill.
 
