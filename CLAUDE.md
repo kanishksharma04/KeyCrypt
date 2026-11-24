@@ -39,7 +39,10 @@ and decryption happens in the browser.
 - **Read-only sharing (optional)**: `src/lib/crypto/sharing.ts`. Users who turn it on get an ECDH
   P-256 key pair made in the browser (P-256, not X25519: older target browsers lack X25519);
   `UserKeyPair` stores the public key (SPKI) and the PKCS#8 private key encrypted with the vault key
-  (AAD `kc:v2-sharing-key|userId`), never replaced. A share (`SharedItem`) is `{ name, secret }`
+  (AAD `kc:v2-sharing-key|userId`), never replaced, plus an ECDSA P-256 signing key
+  (`signingPublicKey`; private key under AAD `kc:v2-signing-key|userId`; added on unlock for older
+  key pairs). Owners must have sharing on and sign each share (`signShare`; `SharedItem.signature`);
+  recipients verify and see "Verified sender"; fingerprints cover both public keys. A share (`SharedItem`) is `{ name, secret }`
   (login password history left out) under a fresh item key, wrapped via ECDH(ephemeral, recipient)
   → HKDF; AAD `kc:v2-share|shareId|ownerId|recipientId|type`. Snapshot only: edits don't propagate
   (share again to replace). Recipient lookup by email returns a public key only for opted-in

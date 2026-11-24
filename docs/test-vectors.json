@@ -138,5 +138,22 @@
       "newIvBase64": "6Onq6+zt7u/w8fLz",
       "newCiphertextBase64": "iR1FAr4G5yp5t3J0FSrCOEV5RJvoQu2heAejhZeuwr/oEdpOnsUB0re9Fn+2+QviUPw+sV5wEKbq6JgPRCer6T+YyxWNdDUJUAUG1/zO8LSQx1rzqvIRbd/k2OFAxZfJd9IINDal8bsHAUa8sieUMyz5SiACS1ZxjDp9QP/GvlJ9M1lfk7GNt/t0rxQDHVJ0/RJGmdO71Du9nw=="
     }
+  },
+  "shareSignature": {
+    "signerPrivateJwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "t7gFYwyKol8_iRtyfEtboSDrKXGWNrrHm5wDPoENpD0",
+      "y": "rChQSRXzFwPu0cmVujG0IXPlllY6-E8fEIfy8nCQPvg",
+      "d": "EpPvMlABZa7hpXBnB3PWTFJVVagF6vFlGxxoja00l_Q"
+    },
+    "signerPublicKeySpkiBase64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEt7gFYwyKol8/iRtyfEtboSDrKXGWNrrHm5wDPoENpD2sKFBJFfMXA+7RyZW6MbQhc+WWVjr4Tx8Qh/LycJA++A==",
+    "messageUtf8": "kc:v2-share-sig|kc:v2-share|7c9e6679-7425-40de-944b-e07fc1f90ae7|cvectorowner0000000000001|cvectoruser00000000000001|SECURE_NOTE|767ffce517b0a780a8818945ec568d20f3ac89248a63afa26386ce126cfc1c96|cHFyc3R1dnd4eXp7|0s5ZTjqknOqsDfhv0gzblMwyfLC5h3zRLnZ40e8IPcdRQpFIfzabIGLwwN758b37|gIGCg4SFhoeIiYqL|MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEysxakCKNWQJsv8dKGfWpF4LG4W3iUzdPvh7+8L7wKPL1LG8RX53XQBoRDgstqDJbMg+7OvJ5MYxtJk1CmhUTdA==",
+    "signatureBase64": "rdcapznd6tX+p/P3QzGSTug5R45E2En/cVOFJasop4NAoTehu4jV4OkD+nzRcRjfFkDl5ppzkFbWFXn2dzMS3g==",
+    "signingKeyAad": "kc:v2-signing-key|cvectorowner0000000000001",
+    "signingKeyIvBase64": "+Pn6+/z9/v8AAQID",
+    "wrappedSigningKeyBase64": "LQZ61xOhBEgezwfHAAUYtIQggEJ2QRLmWeb4xOJjRom7bkLi8F8jD9NVMrqiiBfQyZQe/9oW2L00+oKg2yoo9rMgz4KQtiXWMzlEybxpGMKIGiguNp10Ig7G8IWhPf4YKDanScN/Nn8Ny6WMWEuEXEnztYBKbc6wTLQe7Zt7zHkSBfPCJnEm1agnrX/C0per8dA4ZxprsEDevA==",
+    "fingerprintBothKeysNote": "SHA-256 of the sharing vector's recipient SPKI followed by this signer SPKI, as for a user with both keys",
+    "fingerprintBothKeys": "8ACE 800E 4ED2 A5E1 BCCE 6183 2309 8E94 C0FA FA94 6004 F329 7C31 B5E3 FD1E AD8F"
   }
 }

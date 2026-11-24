@@ -388,7 +388,11 @@ export async function rotateVaultKeyAction(input: {
   recoveryIv: string;
   items: { id: string; ciphertext: string; iv: string }[];
   folders: { id: string; nameCiphertext: string; nameIv: string }[];
-  sharingKey: { wrappedPrivateKey: string; privateKeyIv: string } | null;
+  sharingKey: {
+    wrappedPrivateKey: string;
+    privateKeyIv: string;
+    signing: { wrappedSigningKey: string; signingKeyIv: string } | null;
+  } | null;
 }): Promise<{ error?: string }> {
   const parsed = rotateVaultKeyInput.safeParse(input);
   if (!parsed.success) return { error: INVALID_INPUT };
@@ -420,12 +424,15 @@ export async function rotateVaultKeyAction(input: {
       const [items, folders, keyPair] = await Promise.all([
         tx.vaultItem.findMany({ where: { userId }, select: { id: true, updatedAt: true } }),
         tx.folder.findMany({ where: { userId }, select: { id: true } }),
-        tx.userKeyPair.findUnique({ where: { userId }, select: { userId: true } }),
+        tx.userKeyPair.findUnique({ where: { userId }, select: { signingPublicKey: true } }),
       ]);
       if (!sameIds(items, data.items) || !sameIds(folders, data.folders)) {
         throw new VaultChangedError();
       }
       if (!!keyPair !== !!data.sharingKey) throw new VaultChangedError();
+      if (keyPair && !!keyPair.signingPublicKey !== !!data.sharingKey?.signing) {
+        throw new VaultChangedError();
+      }
 
       const updatedAt = new Map(items.map((i) => [i.id, i.updatedAt]));
       for (const item of data.items) {
@@ -454,6 +461,7 @@ export async function rotateVaultKeyAction(input: {
           data: {
             wrappedPrivateKey: data.sharingKey.wrappedPrivateKey,
             privateKeyIv: data.sharingKey.privateKeyIv,
+            ...(data.sharingKey.signing ?? {}),
           },
         });
       }

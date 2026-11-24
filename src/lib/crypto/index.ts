@@ -108,6 +108,13 @@ export {
   generateSharingKeyPair,
   unwrapSharingPrivateKey,
   rewrapSharingPrivateKey,
+  generateSigningKeyPair,
+  unwrapSigningPrivateKey,
+  rewrapSigningPrivateKey,
+  isValidSigningPublicKey,
+  shareSignatureMessage,
+  signShare,
+  verifyShareSignature,
   importSharingPublicKey,
   isValidSharingPublicKey,
   sharingKeyFingerprint,
@@ -117,7 +124,7 @@ export {
   ShareDecryptionError,
   SHARING_PUBLIC_KEY_LENGTH,
 } from "./sharing";
-export type { SharingKeyPairRecord, SealedShare, ShareContext } from "./sharing";
+export type { SharingKeyPairRecord, SigningKeyRecord, SealedShare, ShareContext } from "./sharing";
 
 export {
   sshKeyFingerprint,

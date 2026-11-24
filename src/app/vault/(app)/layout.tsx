@@ -6,6 +6,7 @@ import { VaultUserProvider } from "@/providers/vault-user-provider";
 import { CommandPaletteProvider } from "@/providers/command-palette-provider";
 import { VaultHeader } from "@/features/vault/vault-header";
 import { CommandPalette } from "@/features/vault/command-palette";
+import { SigningKeyCheck } from "@/features/vault/signing-key-check";
 
 export default async function VaultAppLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
@@ -34,6 +35,7 @@ export default async function VaultAppLayout({ children }: { children: React.Rea
             <VaultHeader initials={initials} email={email} />
             <main className="animate-fade-in flex-1">{children}</main>
             <CommandPalette />
+            <SigningKeyCheck />
           </div>
         </VaultLockProvider>
       </CommandPaletteProvider>

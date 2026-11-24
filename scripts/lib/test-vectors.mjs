@@ -103,6 +103,19 @@ async function spkiOf(jwk) {
   return b64(await subtle.exportKey("spki", key));
 }
 
+// The share owner's ECDSA P-256 signing key, and a signature it made over the
+// sharing vector's share (shareSignatureMessage). ECDSA signatures are
+// randomised, so this one was made once and is checked on every run.
+const SIGNER_JWK = {
+  kty: "EC",
+  crv: "P-256",
+  x: "t7gFYwyKol8_iRtyfEtboSDrKXGWNrrHm5wDPoENpD0",
+  y: "rChQSRXzFwPu0cmVujG0IXPlllY6-E8fEIfy8nCQPvg",
+  d: "EpPvMlABZa7hpXBnB3PWTFJVVagF6vFlGxxoja00l_Q",
+};
+const SHARE_SIGNATURE =
+  "rdcapznd6tX+p/P3QzGSTug5R45E2En/cVOFJasop4NAoTehu4jV4OkD+nzRcRjfFkDl5ppzkFbWFXn2dzMS3g==";
+
 // ─── Vectors ─────────────────────────────────────────────────────────────────
 
 export async function computeTestVectors() {
@@ -258,6 +271,56 @@ export async function computeTestVectors() {
   const oldSharingCiphertext = await aesGcm(VAULT_KEY, oldSharingIv, sharingPkcs8, sharingKeyAad);
   const newSharingCiphertext = await aesGcm(newVaultKey, newSharingIv, sharingPkcs8, sharingKeyAad);
 
+  // 9. A signed share: the owner's ECDSA P-256 (SHA-256) signature over
+  //    "kc:v2-share-sig|" + AAD + "|" + hex(SHA-256(ciphertext)) + "|" + iv + "|"
+  //    + wrappedKey + "|" + wrapIv + "|" + ephemeral SPKI; the signing private key
+  //    stored under the vault key; and the fingerprint over both public keys.
+  const signerPublicJwk = { ...SIGNER_JWK };
+  delete signerPublicJwk.d;
+  const signerPublic = await subtle.importKey(
+    "jwk",
+    signerPublicJwk,
+    { name: "ECDSA", namedCurve: "P-256" },
+    true,
+    ["verify"]
+  );
+  const signerSpki = b64(await subtle.exportKey("spki", signerPublic));
+  const signatureMessage = [
+    "kc:v2-share-sig",
+    shareAad,
+    toHex(await subtle.digest("SHA-256", shareCiphertext)),
+    b64(shareIv),
+    b64(shareWrappedKey),
+    b64(shareWrapIv),
+    ephemeralSpki,
+  ].join("|");
+  const signatureOk = await subtle.verify(
+    { name: "ECDSA", hash: "SHA-256" },
+    signerPublic,
+    Buffer.from(SHARE_SIGNATURE, "base64"),
+    enc.encode(signatureMessage)
+  );
+  if (!signatureOk) throw new Error("SHARE_SIGNATURE doesn't verify: the share vector changed.");
+  const signerPkcs8 = new Uint8Array(
+    await subtle.exportKey(
+      "pkcs8",
+      await subtle.importKey("jwk", SIGNER_JWK, { name: "ECDSA", namedCurve: "P-256" }, true, [
+        "sign",
+      ])
+    )
+  );
+  const signingKeyAad = `kc:v2-signing-key|${share.ownerId}`;
+  const signingKeyIv = range(0xf8, 12);
+  const wrappedSigningKey = await aesGcm(VAULT_KEY, signingKeyIv, signerPkcs8, signingKeyAad);
+  const bothKeys = new Uint8Array([
+    ...Buffer.from(recipientSpki, "base64"),
+    ...Buffer.from(signerSpki, "base64"),
+  ]);
+  const fingerprintBothKeys = toHex(await subtle.digest("SHA-256", bothKeys))
+    .toUpperCase()
+    .match(/.{4}/g)
+    .join(" ");
+
   const fingerprint = toHex(await subtle.digest("SHA-256", Buffer.from(recipientSpki, "base64")))
     .toUpperCase()
     .match(/.{4}/g)
@@ -375,6 +438,18 @@ export async function computeTestVectors() {
         newIvBase64: b64(newSharingIv),
         newCiphertextBase64: b64(newSharingCiphertext),
       },
+    },
+    shareSignature: {
+      signerPrivateJwk: SIGNER_JWK,
+      signerPublicKeySpkiBase64: signerSpki,
+      messageUtf8: signatureMessage,
+      signatureBase64: SHARE_SIGNATURE,
+      signingKeyAad,
+      signingKeyIvBase64: b64(signingKeyIv),
+      wrappedSigningKeyBase64: b64(wrappedSigningKey),
+      fingerprintBothKeysNote:
+        "SHA-256 of the sharing vector's recipient SPKI followed by this signer SPKI, as for a user with both keys",
+      fingerprintBothKeys,
     },
   };
 }

@@ -1,10 +1,13 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { saveRecoveryKit } from "./recovery-kit";
+import { generateSigningKeyPair, generateVaultKey, sealShare, signShare } from "../src/lib/crypto";
 
 // Read-only sharing between two accounts, each in its own browser context:
-// Bob turns sharing on, Alice shares a login with him after comparing his key
-// fingerprint, Bob reads it read-only, Alice revokes and Bob loses it.
+// Bob turns sharing on, Alice (who must turn it on too) shares a login with him
+// after comparing his key fingerprint, Bob reads it read-only from a verified
+// sender, Alice revokes and Bob loses it. A share the server forges shows as
+// unverified.
 
 const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL_TEST } } });
 
@@ -79,9 +82,26 @@ test("share a login read-only, then revoke it", async ({ browser }) => {
   await form.getByRole("button", { name: "Save" }).click();
   await expect(form).toBeHidden();
 
+  // Sharing needs Alice's own sharing (and signing) key.
   await alice.getByTitle("View item").filter({ hasText: LOGIN.name }).click();
   await alice.getByRole("dialog").getByRole("button", { name: "Share" }).click();
-  const share = alice.getByRole("dialog");
+  let share = alice.getByRole("dialog");
+  await share.locator("#share-email").fill(BOB.email);
+  await share.getByRole("button", { name: "Continue" }).click();
+  await share.getByRole("button", { name: "Share read-only" }).click();
+  await expect(share.getByText("Turn on sharing in Settings before sharing items.")).toBeVisible();
+  await alice.keyboard.press("Escape");
+  await expect(alice.getByRole("dialog")).toHaveCount(0);
+  await goTo(alice, "Settings", /\/vault\/settings$/);
+  await alice.getByRole("button", { name: "Turn on sharing" }).click();
+  const aliceNote = alice.getByRole("note", { name: "Your sharing key fingerprint" });
+  await expect(aliceNote).toHaveText(/^([0-9A-F]{4}){16}$/);
+  const aliceFingerprint = (await aliceNote.textContent()) ?? "";
+  await goTo(alice, "Vault", /\/vault$/);
+
+  await alice.getByTitle("View item").filter({ hasText: LOGIN.name }).click();
+  await alice.getByRole("dialog").getByRole("button", { name: "Share" }).click();
+  share = alice.getByRole("dialog");
   await expect(share.getByRole("heading", { name: `Share “${LOGIN.name}”` })).toBeVisible();
   await share.locator("#share-email").fill(BOB.email.toUpperCase());
   await share.getByRole("button", { name: "Continue" }).click();
@@ -102,8 +122,12 @@ test("share a login read-only, then revoke it", async ({ browser }) => {
   const list = bob.getByRole("list", { name: "Shared with me" });
   await expect(list).toContainText(LOGIN.name);
   await expect(list).toContainText(`from ${ALICE.name} (${ALICE.email})`);
+  await expect(list).toContainText("Verified sender");
   await list.getByRole("button", { name: "View" }).click();
   const view = bob.getByRole("dialog");
+  // The fingerprint Bob sees is the one Alice sees in her Settings.
+  const senderFingerprint = (await view.getByTestId("sender-fingerprint").textContent()) ?? "";
+  expect(senderFingerprint.replace(/\s/g, "")).toBe(aliceFingerprint);
   await expect(view.getByRole("heading", { name: LOGIN.name })).toBeVisible();
   await expect(view.getByText(/read-only/)).toBeVisible();
   await expect(view.getByText(LOGIN.username)).toBeVisible();
@@ -124,4 +148,50 @@ test("share a login read-only, then revoke it", async ({ browser }) => {
   await goTo(bob, "Shared", /\/vault\/shared$/);
   await expect(bob.getByText("Nothing shared with you yet")).toBeVisible();
   expect(await db.sharedItem.count({ where: { recipient: { email: BOB.email } } })).toBe(0);
+
+  // The server forges a share "from Alice": it can encrypt for Bob's public key,
+  // but can't sign with Alice's key. Bob reads it, marked as unverified.
+  const bobUser = await db.user.findFirstOrThrow({
+    where: { email: BOB.email },
+    include: { sharingKeyPair: true },
+  });
+  const aliceUser = await db.user.findFirstOrThrow({ where: { email: ALICE.email } });
+  const aliceItem = await db.vaultItem.findFirstOrThrow({ where: { userId: aliceUser.id } });
+  const forgedId = crypto.randomUUID();
+  const ctx = { shareId: forgedId, ownerId: aliceUser.id, recipientId: bobUser.id, type: "LOGIN" };
+  const sealed = await sealShare(
+    {
+      name: "Forged bank",
+      secret: { username: "x", password: "attacker-chosen", url: "", notes: "" },
+    },
+    bobUser.sharingKeyPair!.publicKey,
+    ctx
+  );
+  const { privateKey: serverKey } = await generateSigningKeyPair(
+    await generateVaultKey(),
+    aliceUser.id
+  );
+  await db.sharedItem.create({
+    data: {
+      id: forgedId,
+      ownerId: aliceUser.id,
+      recipientId: bobUser.id,
+      itemId: aliceItem.id,
+      type: "LOGIN",
+      ...sealed,
+      signature: await signShare(sealed, ctx, serverKey),
+    },
+  });
+  await goTo(bob, "Vault", /\/vault$/);
+  await goTo(bob, "Shared", /\/vault\/shared$/);
+  const forged = bob.getByRole("list", { name: "Shared with me" });
+  await expect(forged).toContainText("Forged bank");
+  await expect(forged).toContainText("Unverified sender");
+  await expect(forged).not.toContainText("Verified sender");
+  await forged.getByRole("button", { name: "View" }).click();
+  await expect(
+    bob
+      .getByRole("dialog")
+      .getByText(/The signature doesn't match: this may not come from the person shown/)
+  ).toBeVisible();
 });

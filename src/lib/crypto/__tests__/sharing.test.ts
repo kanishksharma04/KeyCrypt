@@ -14,6 +14,12 @@ import {
   toBase64,
   unwrapSharingPrivateKey,
   rewrapSharingPrivateKey,
+  generateSigningKeyPair,
+  unwrapSigningPrivateKey,
+  rewrapSigningPrivateKey,
+  isValidSigningPublicKey,
+  signShare,
+  verifyShareSignature,
   type SealedShare,
   type ShareContext,
 } from "../index";
@@ -192,5 +198,107 @@ describe("shareAad", () => {
     expect(shareAad(CTX)).toBe(`kc:v2-share|${SHARE_ID}|${OWNER}|${BOB}|LOGIN`);
     expect(() => shareAad({ ...CTX, ownerId: "" })).toThrow("Invalid AAD component");
     expect(() => shareAad({ ...CTX, type: "LOGIN|X" })).toThrow("Invalid AAD component");
+  });
+});
+
+describe("signed shares", () => {
+  async function owner() {
+    const vaultKey = await generateVaultKey();
+    const { record, privateKey } = await generateSigningKeyPair(vaultKey, OWNER);
+    return { vaultKey, record, privateKey };
+  }
+
+  it("a signing key pair: ECDSA P-256, the private key under the vault key and only for this user", async () => {
+    const { vaultKey, record, privateKey } = await owner();
+    expect(record.signingPublicKey).toHaveLength(SHARING_PUBLIC_KEY_LENGTH);
+    expect(await isValidSigningPublicKey(record.signingPublicKey)).toBe(true);
+    expect(privateKey.extractable).toBe(false);
+    const unwrapped = await unwrapSigningPrivateKey(record, vaultKey, OWNER);
+    expect(unwrapped.extractable).toBe(false);
+    expect(unwrapped.usages).toEqual(["sign"]);
+    await expect(unwrapSigningPrivateKey(record, vaultKey, BOB)).rejects.toBeInstanceOf(
+      ShareDecryptionError
+    );
+    await expect(
+      unwrapSigningPrivateKey(record, await generateVaultKey(), OWNER)
+    ).rejects.toBeInstanceOf(ShareDecryptionError);
+    // An encryption (ECDH) key isn't a signing key.
+    const { record: ecdh } = await recipient(BOB);
+    expect(await isValidSigningPublicKey("A".repeat(SHARING_PUBLIC_KEY_LENGTH))).toBe(false);
+    expect(typeof (await isValidSigningPublicKey(ecdh.publicKey))).toBe("boolean");
+  });
+
+  it("verify for the genuine owner, and fail for any changed field, row or key", async () => {
+    const o = await owner();
+    const { record: bob } = await recipient(BOB);
+    const sealed = await sealShare(PAYLOAD, bob.publicKey, CTX);
+    const signature = await signShare(sealed, CTX, o.privateKey);
+    expect(fromBase64(signature)).toHaveLength(64);
+    expect(await verifyShareSignature(sealed, CTX, signature, o.record.signingPublicKey)).toBe(
+      true
+    );
+
+    const fields = ["ciphertext", "iv", "wrappedKey", "wrapIv", "ephemeralPublicKey"] as const;
+    for (const field of fields) {
+      const changed: SealedShare = { ...sealed, [field]: tamper(sealed[field], 5) };
+      expect(await verifyShareSignature(changed, CTX, signature, o.record.signingPublicKey)).toBe(
+        false
+      );
+    }
+    for (const ctx of [
+      { ...CTX, recipientId: CAROL },
+      { ...CTX, ownerId: CAROL },
+      { ...CTX, type: "SECURE_NOTE" },
+      { ...CTX, shareId: "11111111-1111-4111-8111-111111111111" },
+    ]) {
+      expect(await verifyShareSignature(sealed, ctx, signature, o.record.signingPublicKey)).toBe(
+        false
+      );
+    }
+    // A different key (the server's own, say) or a garbled signature.
+    const forger = await owner();
+    const forged = await signShare(sealed, CTX, forger.privateKey);
+    expect(await verifyShareSignature(sealed, CTX, forged, o.record.signingPublicKey)).toBe(false);
+    expect(
+      await verifyShareSignature(sealed, CTX, tamper(signature), o.record.signingPublicKey)
+    ).toBe(false);
+    expect(await verifyShareSignature(sealed, CTX, "", o.record.signingPublicKey)).toBe(false);
+    expect(await verifyShareSignature(sealed, CTX, signature, bob.publicKey)).toBe(false);
+  });
+
+  it("move to a new vault key on rotation and keep signing for the same public key", async () => {
+    const o = await owner();
+    const newVaultKey = await generateVaultKey();
+    const moved = {
+      ...o.record,
+      ...(await rewrapSigningPrivateKey(o.record, o.vaultKey, newVaultKey, OWNER)),
+    };
+    const key = await unwrapSigningPrivateKey(moved, newVaultKey, OWNER);
+    const { record: bob } = await recipient(BOB);
+    const sealed = await sealShare(PAYLOAD, bob.publicKey, CTX);
+    expect(
+      await verifyShareSignature(
+        sealed,
+        CTX,
+        await signShare(sealed, CTX, key),
+        o.record.signingPublicKey
+      )
+    ).toBe(true);
+    await expect(unwrapSigningPrivateKey(moved, o.vaultKey, OWNER)).rejects.toBeInstanceOf(
+      ShareDecryptionError
+    );
+  });
+
+  it("fingerprints cover both public keys", async () => {
+    const { record } = await recipient(BOB);
+    const { record: signing } = await owner();
+    const single = await sharingKeyFingerprint(record.publicKey);
+    const both = await sharingKeyFingerprint(record.publicKey, signing.signingPublicKey);
+    expect(both).toMatch(/^([0-9A-F]{4} ){15}[0-9A-F]{4}$/);
+    expect(both).not.toBe(single);
+    const { record: otherSigning } = await owner();
+    expect(await sharingKeyFingerprint(record.publicKey, otherSigning.signingPublicKey)).not.toBe(
+      both
+    );
   });
 });

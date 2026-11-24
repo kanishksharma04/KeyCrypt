@@ -33,6 +33,7 @@ const LABELS: Record<string, string> = {
   "vault.recovery.created": "Recovery key created",
   "vault.recovery.used": "Recovery key used",
   "vault.sharing.enabled": "Sharing turned on",
+  "vault.sharing.signing_key_added": "Share-signing key added",
   "vault.share.created": "Item shared",
   "vault.share.revoked": "Stopped sharing an item",
   "vault.share.removed": "Removed an item shared with you",

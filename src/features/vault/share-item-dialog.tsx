@@ -146,7 +146,11 @@ function ShareItemForm({ item }: { item: DecryptedVaultItem }) {
             Before sharing, compare this fingerprint with the one {recipient.email} sees in Settings
             → Sharing. If they differ, don&apos;t share: the item would be readable by someone else.
           </p>
-          <KeyFingerprint publicKey={recipient.publicKey} label="Recipient's key fingerprint" />
+          <KeyFingerprint
+            publicKey={recipient.publicKey}
+            signingPublicKey={recipient.signingPublicKey}
+            label="Recipient's key fingerprint"
+          />
           {error && (
             <p role="alert" className="text-destructive text-sm">
               {error}

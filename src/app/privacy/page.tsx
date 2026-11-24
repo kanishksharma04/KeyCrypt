@@ -75,11 +75,12 @@ export default function PrivacyPage() {
             only that passkey can produce.
           </li>
           <li>
-            <strong>Sharing</strong> (if you turn it on): your sharing public key, and your private
-            key encrypted with your vault key. For each item you share, or that is shared with you:
-            who shared it with whom, the item&apos;s type and when, plus an encrypted copy only the
-            recipient can open. Anyone signed in to KeyCrypt can find out whether an email belongs
-            to an account with sharing turned on.
+            <strong>Sharing</strong> (if you turn it on): your sharing and signing public keys, and
+            your private keys encrypted with your vault key. For each item you share, or that is
+            shared with you: who shared it with whom, the item&apos;s type and when, plus an
+            encrypted copy only the recipient can open and the sender&apos;s signature. Anyone
+            signed in to KeyCrypt can find out whether an email belongs to an account with sharing
+            turned on.
           </li>
           <li>
             <strong>An activity log</strong> of account events (for example sign-ins, item changes,

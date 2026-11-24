@@ -147,6 +147,9 @@ export default async function SettingsPage() {
         <div className="bg-card rounded-xl border p-4 shadow-xs">
           <SharingSettings
             publicKey={sharingKey && !("error" in sharingKey) ? sharingKey.publicKey : null}
+            signingPublicKey={
+              sharingKey && !("error" in sharingKey) ? sharingKey.signingPublicKey : null
+            }
           />
         </div>
       </section>

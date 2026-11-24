@@ -15,6 +15,10 @@ import {
   parseKdfConfig,
   parseRecoveryKey,
   rewrapSharingPrivateKey,
+  shareSignatureMessage,
+  unwrapSigningPrivateKey,
+  verifyShareSignature,
+  signShare,
   shareAad,
   sharingKeyFingerprint,
   unwrapSharingPrivateKey,
@@ -131,6 +135,50 @@ describe("the app's implementation matches the vectors", () => {
       ...(await rewrapSharingPrivateKey(before, await vaultKey(), newKey, V.userId)),
     };
     await expect(unwrapSharingPrivateKey(moved, newKey, V.userId)).resolves.toBeDefined();
+  });
+
+  it("signed share: message bytes, the published signature, the stored signing key and the fingerprint", async () => {
+    const v = V.shareSignature;
+    const sh = V.sharing;
+    const sealed = {
+      ciphertext: sh.ciphertextBase64,
+      iv: sh.ivBase64,
+      ephemeralPublicKey: sh.ephemeralPublicKeySpkiBase64,
+      wrappedKey: sh.wrappedKeyBase64,
+      wrapIv: sh.wrapIvBase64,
+    };
+    const ctx = {
+      shareId: sh.shareId,
+      ownerId: sh.ownerId,
+      recipientId: sh.recipientId,
+      type: sh.type,
+    };
+    expect(new TextDecoder().decode(await shareSignatureMessage(sealed, ctx))).toBe(v.messageUtf8);
+    expect(
+      await verifyShareSignature(sealed, ctx, v.signatureBase64, v.signerPublicKeySpkiBase64)
+    ).toBe(true);
+    expect(
+      await verifyShareSignature(
+        { ...sealed, wrapIv: sh.ivBase64 },
+        ctx,
+        v.signatureBase64,
+        v.signerPublicKeySpkiBase64
+      )
+    ).toBe(false);
+
+    // The stored signing key opens with the vault key and signs verifiably.
+    const record = {
+      signingPublicKey: v.signerPublicKeySpkiBase64,
+      wrappedSigningKey: v.wrappedSigningKeyBase64,
+      signingKeyIv: v.signingKeyIvBase64,
+    };
+    const key = await unwrapSigningPrivateKey(record, await vaultKey(), sh.ownerId);
+    const fresh = await signShare(sealed, ctx, key);
+    expect(await verifyShareSignature(sealed, ctx, fresh, v.signerPublicKeySpkiBase64)).toBe(true);
+
+    expect(
+      await sharingKeyFingerprint(sh.recipientPublicKeySpkiBase64, v.signerPublicKeySpkiBase64)
+    ).toBe(v.fingerprintBothKeys);
   });
 
   it("folder: AAD string and AES-256-GCM of { name }", async () => {

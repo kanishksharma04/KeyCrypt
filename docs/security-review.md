@@ -317,9 +317,10 @@ Accepted and documented in the threat model's
 - **Shared items**: the server chooses which public key it returns for an email; only an
   out-of-band fingerprint comparison rules out substitution. Revoking can't take back what the
   recipient already saw.
-- **Forged share senders**: nothing authenticates who sent a share (the ECDH exchange is
-  ephemeral and `ownerId` comes from the server), so a malicious server can plant a share that
-  claims any sender, with content of its choosing.
+- **Share senders**: shares are signed (ECDSA P-256 over the AAD, the ciphertext hash, the IVs,
+  the wrapped key and the ephemeral key; test vector `shareSignature`), so a forged or changed
+  share shows as "Unverified sender". A stripped signature looks like a share from before signed
+  shares, and a substituted signing key is only caught by comparing fingerprints out of band.
 - **Sign-in lockout with many IPs**: one IP can't lock an account (it adds at most 20 attempts an
   hour to the 100-per-hour per-email ceiling), but five or more addresses together can block that
   user's password sign-in (passkey sign-in still works).

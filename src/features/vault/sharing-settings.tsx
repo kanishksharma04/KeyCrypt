@@ -13,7 +13,13 @@ import { turnOnSharing } from "./sharing";
  * Settings → Sharing (and the empty "Shared with me" page): turn sharing on to
  * be able to receive items, and show this account's key fingerprint.
  */
-export function SharingSettings({ publicKey }: { publicKey: string | null }) {
+export function SharingSettings({
+  publicKey,
+  signingPublicKey = null,
+}: {
+  publicKey: string | null;
+  signingPublicKey?: string | null;
+}) {
   const router = useRouter();
   const userId = useVaultUserId();
   const [error, setError] = useState<string>();
@@ -59,7 +65,11 @@ export function SharingSettings({ publicKey }: { publicKey: string | null }) {
   return (
     <div className="space-y-3">
       <p className="text-sm">Sharing is on. Your key fingerprint:</p>
-      <KeyFingerprint publicKey={publicKey} label="Your sharing key fingerprint" />
+      <KeyFingerprint
+        publicKey={publicKey}
+        signingPublicKey={signingPublicKey}
+        label="Your sharing key fingerprint"
+      />
       <p className="text-muted-foreground text-sm">
         When someone shares with you, they see a fingerprint for your key. Compare it with this one
         (in person or on a call) to be sure the item is encrypted for you and nobody else.

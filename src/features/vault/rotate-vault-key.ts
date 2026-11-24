@@ -7,6 +7,7 @@ import {
   generateVaultKey,
   parseKdfConfig,
   rewrapSharingPrivateKey,
+  rewrapSigningPrivateKey,
   unwrapVaultKey,
   VaultKeyUnwrapError,
   verifyVaultKey,
@@ -106,8 +107,24 @@ async function attemptRotation(masterPassword: string, userId: string): Promise<
         "Some items or folders can't be decrypted, so the key wasn't rotated. Export what you can and contact support.",
     };
   }
+  // The sharing key pair's private keys move to the new vault key; the public keys stay.
   const sharingKey = keyPair
-    ? await rewrapSharingPrivateKey(keyPair, oldKey, newKey, userId)
+    ? {
+        ...(await rewrapSharingPrivateKey(keyPair, oldKey, newKey, userId)),
+        signing:
+          keyPair.signingPublicKey && keyPair.wrappedSigningKey && keyPair.signingKeyIv
+            ? await rewrapSigningPrivateKey(
+                {
+                  signingPublicKey: keyPair.signingPublicKey,
+                  wrappedSigningKey: keyPair.wrappedSigningKey,
+                  signingKeyIv: keyPair.signingKeyIv,
+                },
+                oldKey,
+                newKey,
+                userId
+              )
+            : null,
+      }
     : null;
 
   const wrapped = await wrapVaultKey(newKey, kek);

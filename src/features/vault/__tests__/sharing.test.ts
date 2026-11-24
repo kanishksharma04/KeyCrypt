@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearVaultKey, fromBase64, generateVaultKey, setVaultKey, toBase64 } from "@/lib/crypto";
-import type { SharingKeyPairRecord } from "@/lib/crypto";
+import {
+  clearVaultKey,
+  fromBase64,
+  generateSharingKeyPair,
+  generateSigningKeyPair,
+  generateVaultKey,
+  setVaultKey,
+  toBase64,
+} from "@/lib/crypto";
+import type { SharingKeyPairRecord, SigningKeyRecord } from "@/lib/crypto";
 import type { SharedWithMeRow } from "@/server/sharing-actions";
 import type { DecryptedLoginItem } from "@/types/vault";
 
@@ -8,13 +16,18 @@ import type { DecryptedLoginItem } from "@/types/vault";
 const server = vi.hoisted(() => ({
   createKeyPair: vi.fn(),
   shareItem: vi.fn(),
+  getKeyPair: vi.fn(),
+  addSigningKey: vi.fn(),
 }));
 vi.mock("@/server/sharing-actions", () => ({
   createSharingKeyPairAction: (input: unknown) => server.createKeyPair(input),
   shareItemAction: (input: unknown) => server.shareItem(input),
+  getSharingKeyPairAction: () => server.getKeyPair(),
+  addSigningKeyAction: (input: unknown) => server.addSigningKey(input),
 }));
 
-const { openSharedItems, sharedPayload, shareItemWith, turnOnSharing } = await import("../sharing");
+const { openSharedItems, sharedPayload, shareItemWith, turnOnSharing, SHARING_OFF_ERROR } =
+  await import("../sharing");
 
 const OWNER = "cowner00000000000000000001";
 const BOB = "cbob0000000000000000000001";
@@ -41,16 +54,38 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-/** Bob turns sharing on in his browser; returns the key pair record the server got. */
-async function bobTurnsOnSharing(): Promise<SharingKeyPairRecord> {
-  setVaultKey(await generateVaultKey());
+type FullRecord = SharingKeyPairRecord & SigningKeyRecord;
+
+/** Bob turns sharing on in his browser; returns the record the server got and his vault key. */
+async function bobTurnsOnSharing(): Promise<FullRecord> {
+  bobVaultKey = await generateVaultKey();
+  setVaultKey(bobVaultKey);
   server.createKeyPair.mockResolvedValue({});
   expect(await turnOnSharing(BOB)).toEqual({ ok: true });
-  return server.createKeyPair.mock.calls[0]?.[0] as SharingKeyPairRecord;
+  return server.createKeyPair.mock.calls[0]?.[0] as FullRecord;
+}
+
+let bobVaultKey: CryptoKey;
+let alice: FullRecord;
+
+/** Alice's browser: her own vault key and key pairs (the server returns her record). */
+async function asAlice(withSigningKey = true) {
+  const vaultKey = await generateVaultKey();
+  setVaultKey(vaultKey);
+  const enc = await generateSharingKeyPair(vaultKey, OWNER);
+  const sig = await generateSigningKeyPair(vaultKey, OWNER);
+  alice = { ...enc.record, ...sig.record };
+  const stored = withSigningKey
+    ? alice
+    : { ...enc.record, signingPublicKey: null, wrappedSigningKey: null, signingKeyIv: null };
+  server.getKeyPair.mockResolvedValue(stored);
 }
 
 function asRow(input: Record<string, string>): SharedWithMeRow {
   return {
+    signature: input.signature ?? null,
+    ownerPublicKey: alice.publicKey,
+    ownerSigningPublicKey: alice.signingPublicKey,
     id: input.shareId!,
     ownerId: OWNER,
     ownerEmail: "alice@test.local",
@@ -86,16 +121,28 @@ describe("sharing and opening", () => {
   it("the owner seals for the recipient's key; the recipient opens a read-only copy", async () => {
     const bobRecord = await bobTurnsOnSharing();
 
-    // Alice's browser: no key pair of her own needed (the vault key set stays Bob's).
+    // Alice's browser: she signs with her own signing key.
+    await asAlice();
     server.shareItem.mockResolvedValue({});
-    const recipient = { id: BOB, email: "bob@test.local", publicKey: bobRecord.publicKey };
+    const recipient = {
+      id: BOB,
+      email: "bob@test.local",
+      publicKey: bobRecord.publicKey,
+      signingPublicKey: bobRecord.signingPublicKey,
+    };
     expect(await shareItemWith(LOGIN, recipient, OWNER)).toEqual({ ok: true });
     const sent = server.shareItem.mock.calls[0]?.[0] as Record<string, string>;
     expect(sent).toMatchObject({ itemId: LOGIN.id, recipientId: BOB, type: "LOGIN" });
+    expect(fromBase64(sent.signature!)).toHaveLength(64);
     expect(JSON.stringify(sent)).not.toContain("current-Pass-123");
 
     // Bob's browser.
+    setVaultKey(bobVaultKey);
     const [opened] = await openSharedItems([asRow(sent)], bobRecord, BOB);
+    expect(opened?.sender).toEqual({
+      status: "verified",
+      fingerprint: expect.stringMatching(/^([0-9A-F]{4} ){15}[0-9A-F]{4}$/),
+    });
     expect(opened?.item).toMatchObject({
       id: sent.shareId,
       type: "LOGIN",
@@ -107,18 +154,58 @@ describe("sharing and opening", () => {
 
   it("a tampered or misaddressed share shows as unreadable instead of failing the list", async () => {
     const bobRecord = await bobTurnsOnSharing();
+    await asAlice();
     server.shareItem.mockResolvedValue({});
-    const recipient = { id: BOB, email: "bob@test.local", publicKey: bobRecord.publicKey };
+    const recipient = {
+      id: BOB,
+      email: "bob@test.local",
+      publicKey: bobRecord.publicKey,
+      signingPublicKey: null,
+    };
     await shareItemWith(LOGIN, recipient, OWNER);
     const sent = server.shareItem.mock.calls[0]?.[0] as Record<string, string>;
+    setVaultKey(bobVaultKey);
 
     const bytes = fromBase64(sent.ciphertext!);
     bytes[0] = (bytes[0] ?? 0) ^ 1;
     const tampered = asRow({ ...sent, ciphertext: toBase64(bytes) });
     const moved = { ...asRow(sent), ownerId: "cmallory000000000000000001" };
 
-    const opened = await openSharedItems([tampered, moved, asRow(sent)], bobRecord, BOB);
-    expect(opened.map((o) => o.item?.name ?? null)).toEqual([null, null, "Bank"]);
+    const unsigned = asRow({ ...sent, signature: "" });
+    const opened = await openSharedItems([tampered, moved, asRow(sent), unsigned], bobRecord, BOB);
+    expect(opened.map((o) => o.item?.name ?? null)).toEqual([null, null, "Bank", "Bank"]);
+    expect(opened.map((o) => o.sender.status)).toEqual([
+      "invalid",
+      "invalid",
+      "verified",
+      "unsigned",
+    ]);
+  });
+
+  it("an owner whose key pair predates signing gets a signing key first; without sharing, no share", async () => {
+    const bobRecord = await bobTurnsOnSharing();
+    const recipient = {
+      id: BOB,
+      email: "bob@test.local",
+      publicKey: bobRecord.publicKey,
+      signingPublicKey: bobRecord.signingPublicKey,
+    };
+    await asAlice(false);
+    server.addSigningKey.mockImplementation(async (record: SigningKeyRecord) => {
+      server.getKeyPair.mockResolvedValue({ ...alice, ...record });
+      return {};
+    });
+    server.shareItem.mockResolvedValue({});
+    expect(await shareItemWith(LOGIN, recipient, OWNER)).toEqual({ ok: true });
+    expect(server.addSigningKey).toHaveBeenCalledTimes(1);
+
+    vi.clearAllMocks();
+    server.getKeyPair.mockResolvedValue(null);
+    expect(await shareItemWith(LOGIN, recipient, OWNER)).toEqual({
+      ok: false,
+      error: SHARING_OFF_ERROR,
+    });
+    expect(server.shareItem).not.toHaveBeenCalled();
   });
 
   it("can't open shares without the right vault key", async () => {

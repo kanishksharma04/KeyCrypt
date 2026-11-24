@@ -4,13 +4,19 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import {
   generateSharingKeyPair,
+  generateSigningKeyPair,
   generateVaultKey,
   openShare,
   sealShare,
+  signShare,
+  verifyShareSignature,
   type SharingKeyPairRecord,
+  type SigningKeyRecord,
 } from "@/lib/crypto";
+import { checkSender } from "@/features/vault/sharing";
 import { deleteAccountAction } from "@/server/account-actions";
 import {
+  addSigningKeyAction,
   createSharingKeyPairAction,
   getSharingKeyPairAction,
   listItemSharesAction,
@@ -32,16 +38,36 @@ import {
 // public-key validation is exercised; payloads are encrypted for real too.
 
 type TestUser = Awaited<ReturnType<typeof createTestUser>>;
+type Keys = {
+  record: SharingKeyPairRecord & SigningKeyRecord;
+  privateKey: CryptoKey;
+  signingKey: CryptoKey;
+};
 let alice: TestUser;
 let bob: TestUser;
-let bobKeys: { record: SharingKeyPairRecord; privateKey: CryptoKey };
+let aliceKeys: Keys;
+let bobKeys: Keys;
+const keysOf = new Map<string, Keys>();
 
 const PAYLOAD = { name: "Bank", secret: { username: "alice", password: "s3cret-Pass-123" } };
 
+/** Both key pairs, as the browser makes them when sharing is turned on. */
+async function makeKeys(userId: string): Promise<Keys> {
+  const vaultKey = await generateVaultKey();
+  const enc = await generateSharingKeyPair(vaultKey, userId);
+  const sig = await generateSigningKeyPair(vaultKey, userId);
+  return {
+    record: { ...enc.record, ...sig.record },
+    privateKey: enc.privateKey,
+    signingKey: sig.privateKey,
+  };
+}
+
 async function turnOnSharing(user: TestUser) {
-  const keys = await generateSharingKeyPair(await generateVaultKey(), user.id);
+  const keys = await makeKeys(user.id);
   signInAs(user);
   expect(await createSharingKeyPairAction(keys.record)).toEqual({});
+  keysOf.set(user.id, keys);
   return keys;
 }
 
@@ -65,19 +91,26 @@ async function shareInput(
   recipient: { id: string; publicKey: string },
   shareId: string = randomUUID()
 ) {
-  const sealed = await sealShare(PAYLOAD, recipient.publicKey, {
+  const ctx = { shareId, ownerId: owner.id, recipientId: recipient.id, type: item.type };
+  const sealed = await sealShare(PAYLOAD, recipient.publicKey, ctx);
+  const signer = keysOf.get(owner.id) ?? (await makeKeys(owner.id));
+  const signature = await signShare(sealed, ctx, signer.signingKey);
+  return {
     shareId,
-    ownerId: owner.id,
+    itemId: item.id,
     recipientId: recipient.id,
     type: item.type,
-  });
-  return { shareId, itemId: item.id, recipientId: recipient.id, type: item.type, ...sealed };
+    ...sealed,
+    signature,
+  };
 }
 
 beforeEach(async () => {
   alice = await createTestUser({ email: "alice@test.local", name: "Alice" });
   bob = await createTestUser({ email: "bob@test.local", name: "Bob" });
+  keysOf.clear();
   bobKeys = await turnOnSharing(bob);
+  aliceKeys = await turnOnSharing(alice);
   signInAs(alice);
 });
 
@@ -90,7 +123,7 @@ describe("turning sharing on", () => {
     ).toBe(1);
 
     // A second key pair would make existing shares unreadable: refused.
-    const again = await generateSharingKeyPair(await generateVaultKey(), bob.id);
+    const again = await makeKeys(bob.id);
     expect(await createSharingKeyPairAction(again.record)).toEqual({
       error: "Sharing is already turned on.",
     });
@@ -98,20 +131,65 @@ describe("turning sharing on", () => {
   });
 
   it("rejects a public key that isn't a P-256 point, without echoing it", async () => {
-    const keys = await generateSharingKeyPair(await generateVaultKey(), alice.id);
-    const bad = { ...keys.record, publicKey: "A".repeat(124) };
-    expect(await createSharingKeyPairAction(bad)).toEqual({ error: "Invalid input" });
-    expect(await createSharingKeyPairAction({ ...keys.record, privateKeyIv: "x" })).toEqual({
+    const carol = await createTestUser({ email: "carol@test.local" });
+    signInAs(carol);
+    const keys = await makeKeys(carol.id);
+    for (const bad of [
+      { ...keys.record, publicKey: "A".repeat(124) },
+      { ...keys.record, signingPublicKey: "A".repeat(124) },
+      { ...keys.record, privateKeyIv: "x" },
+      { ...keys.record, signingKeyIv: "x" },
+    ]) {
+      expect(await createSharingKeyPairAction(bad)).toEqual({ error: "Invalid input" });
+    }
+    expect(await db.userKeyPair.count({ where: { userId: carol.id } })).toBe(0);
+  });
+
+  it("adds a signing key to a key pair made before signed shares, once", async () => {
+    const carol = await createTestUser({ email: "carol@test.local" });
+    signInAs(carol);
+    const keys = await makeKeys(carol.id);
+    const { signingPublicKey, wrappedSigningKey, signingKeyIv } = keys.record;
+    const signing = { signingPublicKey, wrappedSigningKey, signingKeyIv };
+    // Sharing off: nothing to add it to.
+    expect(await addSigningKeyAction(signing)).toEqual({
+      error: "Sharing is off, or a signing key is already set.",
+    });
+
+    const legacy = await generateSharingKeyPair(await generateVaultKey(), carol.id);
+    await db.userKeyPair.create({ data: { userId: carol.id, ...legacy.record } });
+    expect(await addSigningKeyAction({ ...signing, signingPublicKey: "A".repeat(124) })).toEqual({
       error: "Invalid input",
     });
-    expect(await db.userKeyPair.count({ where: { userId: alice.id } })).toBe(0);
+    expect(await addSigningKeyAction(signing)).toEqual({});
+    expect(await getSharingKeyPairAction()).toEqual({ ...legacy.record, ...signing });
+    expect(
+      await db.auditLog.count({
+        where: { userId: carol.id, action: "vault.sharing.signing_key_added" },
+      })
+    ).toBe(1);
+
+    // Never replaced.
+    const other = await makeKeys(carol.id);
+    expect(
+      await addSigningKeyAction({
+        signingPublicKey: other.record.signingPublicKey,
+        wrappedSigningKey: other.record.wrappedSigningKey,
+        signingKeyIv: other.record.signingKeyIv,
+      })
+    ).toEqual({ error: "Sharing is off, or a signing key is already set." });
   });
 });
 
 describe("looking up a recipient", () => {
   it("returns the public key only for accounts with sharing turned on", async () => {
     expect(await lookupShareRecipientAction({ email: "BOB@test.local" })).toEqual({
-      recipient: { id: bob.id, email: bob.email, publicKey: bobKeys.record.publicKey },
+      recipient: {
+        id: bob.id,
+        email: bob.email,
+        publicKey: bobKeys.record.publicKey,
+        signingPublicKey: bobKeys.record.signingPublicKey,
+      },
     });
     // The same answer for an unknown email and for an account without sharing.
     await createTestUser({ email: "carol@test.local" });
@@ -159,7 +237,18 @@ describe("sharing an item", () => {
     if ("error" in rows) throw new Error(rows.error);
     expect(rows).toHaveLength(1);
     const row = rows[0]!;
-    expect(row).toMatchObject({ ownerId: alice.id, ownerEmail: alice.email, type: "LOGIN" });
+    expect(row).toMatchObject({
+      ownerId: alice.id,
+      ownerEmail: alice.email,
+      type: "LOGIN",
+      signature: input.signature,
+      ownerPublicKey: aliceKeys.record.publicKey,
+      ownerSigningPublicKey: aliceKeys.record.signingPublicKey,
+    });
+    expect(await checkSender(row, bob.id)).toEqual({
+      status: "verified",
+      fingerprint: expect.stringMatching(/^([0-9A-F]{4} ){15}[0-9A-F]{4}$/),
+    });
     expect(JSON.stringify(row)).not.toContain("s3cret");
     expect(
       await openShare(row, bobKeys.privateKey, bobKeys.record.publicKey, {
@@ -210,7 +299,6 @@ describe("sharing an item", () => {
 
     // To yourself.
     const item = await createItem(alice);
-    const aliceKeys = await turnOnSharing(alice);
     expect(
       await shareItemAction(
         await shareInput(item, alice, { id: alice.id, publicKey: aliceKeys.record.publicKey })
@@ -250,6 +338,94 @@ describe("sharing an item", () => {
     expect(await shareItemAction({ ...input, ephemeralPublicKey: "A".repeat(124) })).toEqual({
       error: "Invalid input",
     });
+  });
+
+  it("needs the owner's sharing to be on and a valid signature from the owner", async () => {
+    const item = await createItem(alice);
+    const recipient = { id: bob.id, publicKey: bobKeys.record.publicKey };
+    const input = await shareInput(item, alice, recipient);
+
+    // Signed by someone else (the server, say), or a different share's signature.
+    const forger = await makeKeys(alice.id);
+    const ctx = { shareId: input.shareId, ownerId: alice.id, recipientId: bob.id, type: item.type };
+    expect(
+      await shareItemAction({ ...input, signature: await signShare(input, ctx, forger.signingKey) })
+    ).toEqual({ error: "Invalid input" });
+    const other = await shareInput(item, alice, recipient);
+    expect(await shareItemAction({ ...input, signature: other.signature })).toEqual({
+      error: "Invalid input",
+    });
+    expect(await shareItemAction({ ...input, signature: "A".repeat(88) })).toEqual({
+      error: "Invalid input",
+    });
+
+    // An owner whose key pair predates signing keys, or who has none.
+    await db.userKeyPair.update({
+      where: { userId: alice.id },
+      data: { signingPublicKey: null, wrappedSigningKey: null, signingKeyIv: null },
+    });
+    const off = { error: "Turn on sharing in Settings before sharing items." };
+    expect(await shareItemAction(input)).toEqual(off);
+    await db.userKeyPair.delete({ where: { userId: alice.id } });
+    expect(await shareItemAction(input)).toEqual(off);
+    expect(await db.sharedItem.count()).toBe(0);
+  });
+
+  it("a share the server forged shows as unverified to the recipient", async () => {
+    const item = await createItem(alice);
+    const genuine = await shareInput(item, alice, {
+      id: bob.id,
+      publicKey: bobKeys.record.publicKey,
+    });
+    expect(await shareItemAction(genuine)).toEqual({});
+
+    // The server writes its own content for Bob under Alice's name: it can seal
+    // for Bob's public key, but can't sign as Alice.
+    const forgedId = randomUUID();
+    const ctx = { shareId: forgedId, ownerId: alice.id, recipientId: bob.id, type: "LOGIN" };
+    const sealed = await sealShare(
+      { name: "Bank", secret: { password: "attacker" } },
+      bobKeys.record.publicKey,
+      ctx
+    );
+    const serverKeys = await makeKeys(alice.id);
+    const otherItem = await createItem(alice);
+    await db.sharedItem.create({
+      data: {
+        id: forgedId,
+        ownerId: alice.id,
+        recipientId: bob.id,
+        itemId: otherItem.id,
+        type: "LOGIN",
+        ...sealed,
+        signature: await signShare(sealed, ctx, serverKeys.signingKey),
+      },
+    });
+    // And swaps the ciphertext of the genuine share for its own.
+    await db.sharedItem.update({
+      where: { id: genuine.shareId },
+      data: { ciphertext: sealed.ciphertext },
+    });
+
+    signInAs(bob);
+    const rows = await listSharedWithMeAction();
+    if ("error" in rows) throw new Error(rows.error);
+    for (const row of rows) {
+      expect(await checkSender(row, bob.id)).toEqual({ status: "invalid" });
+    }
+    // Without a signature at all: unsigned (older share, or stripped).
+    await db.sharedItem.updateMany({ data: { signature: null } });
+    const stripped = await listSharedWithMeAction();
+    if ("error" in stripped) throw new Error(stripped.error);
+    expect(await checkSender(stripped[0]!, bob.id)).toEqual({ status: "unsigned" });
+    expect(
+      await verifyShareSignature(
+        genuine,
+        { ...ctx, shareId: genuine.shareId },
+        genuine.signature,
+        aliceKeys.record.signingPublicKey
+      )
+    ).toBe(true);
   });
 
   it("nobody else can list an item's recipients", async () => {

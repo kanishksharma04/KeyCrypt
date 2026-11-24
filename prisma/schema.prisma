@@ -265,6 +265,14 @@ model UserKeyPair {
   // (AAD "kc:v2-sharing-key|userId"). Never decrypted on the server.
   wrappedPrivateKey String
   privateKeyIv      String
+  // ECDSA P-256 signing key (SPKI, base64), so recipients can check who sent a
+  // share. Null for key pairs created before signed shares; the browser adds one
+  // on the next unlock. Never replaced once set.
+  signingPublicKey  String?
+  // The PKCS#8 signing private key, AES-GCM encrypted with the vault key
+  // (AAD "kc:v2-signing-key|userId").
+  wrappedSigningKey String?
+  signingKeyIv      String?
   createdAt         DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -287,6 +295,9 @@ model SharedItem {
   ephemeralPublicKey String
   wrappedKey         String
   wrapIv             String
+  // The owner's ECDSA P-256 signature over the share (shareSignatureMessage),
+  // checked by the recipient. Null for shares made before signed shares.
+  signature          String?
   createdAt          DateTime      @default(now())
 
   owner     User      @relation("SharesSent", fields: [ownerId], references: [id], onDelete: Cascade)

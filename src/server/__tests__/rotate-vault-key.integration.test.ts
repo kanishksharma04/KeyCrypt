@@ -3,8 +3,10 @@ import {
   clearVaultKey,
   generateItemId,
   generateSharingKeyPair,
+  generateSigningKeyPair,
   toBase64,
   unwrapSharingPrivateKey,
+  unwrapSigningPrivateKey,
 } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { REAUTH_REQUIRED_ERROR, VAULT_CHANGED_ERROR } from "@/lib/action-errors";
@@ -109,7 +111,8 @@ beforeEach(async () => {
     },
   });
   const { record } = await generateSharingKeyPair(oldKey, alice.id);
-  await db.userKeyPair.create({ data: { userId: alice.id, ...record } });
+  const { record: signing } = await generateSigningKeyPair(oldKey, alice.id);
+  await db.userKeyPair.create({ data: { userId: alice.id, ...record, ...signing } });
   await db.authenticator.create({
     data: {
       credentialID: CREDENTIAL,
@@ -173,6 +176,15 @@ describe("rotating the vault key", () => {
     await expect(
       unwrapSharingPrivateKey(keyPair, unlocked.vaultKey, alice.id)
     ).resolves.toBeDefined();
+    const signingRecord = {
+      signingPublicKey: keyPair.signingPublicKey!,
+      wrappedSigningKey: keyPair.wrappedSigningKey!,
+      signingKeyIv: keyPair.signingKeyIv!,
+    };
+    await expect(
+      unwrapSigningPrivateKey(signingRecord, unlocked.vaultKey, alice.id)
+    ).resolves.toBeDefined();
+    await expect(unwrapSigningPrivateKey(signingRecord, oldKey, alice.id)).rejects.toThrow();
 
     // Recovery: the old key no longer works, the new one does, and must be confirmed again.
     expect((await checkRecoveryKey(oldRecoveryKey, await meta(), alice.id)).ok).toBe(false);
@@ -201,6 +213,12 @@ describe("rotating the vault key", () => {
 describe("rotateVaultKeyAction", () => {
   const b64 = (bytes: number, fill = 7) => toBase64(new Uint8Array(bytes).fill(fill));
 
+  type SharingKeyInput = {
+    wrappedPrivateKey: string;
+    privateKeyIv: string;
+    signing: { wrappedSigningKey: string; signingKeyIv: string } | null;
+  } | null;
+
   async function input(overrides: Record<string, unknown> = {}) {
     const m = await meta();
     const folders = await db.folder.findMany({ where: { userId: alice.id } });
@@ -215,7 +233,11 @@ describe("rotateVaultKeyAction", () => {
       recoveryIv: b64(12, 8),
       items: itemIds.map((id) => ({ id, ciphertext: b64(40), iv: b64(12) })),
       folders: folders.map((f) => ({ id: f.id, nameCiphertext: b64(30), nameIv: b64(12) })),
-      sharingKey: { wrappedPrivateKey: b64(154), privateKeyIv: b64(12) },
+      sharingKey: {
+        wrappedPrivateKey: b64(154),
+        privateKeyIv: b64(12),
+        signing: { wrappedSigningKey: b64(154, 9), signingKeyIv: b64(12, 9) },
+      } as SharingKeyInput,
       ...overrides,
     };
   }
@@ -245,6 +267,7 @@ describe("rotateVaultKeyAction", () => {
       { items: [base.items[0]!, base.items[0]!] }, // duplicate
       { folders: [] },
       { sharingKey: null },
+      { sharingKey: { ...base.sharingKey!, signing: null } },
       { currentWrappedVaultKey: b64(48, 1) },
     ]) {
       expect(await rotateVaultKeyAction({ ...base, ...overrides })).toEqual({

@@ -246,9 +246,16 @@ export const rotateVaultKeyInput = z.object({
       z.object({ id: folderIdSchema, nameCiphertext: folderNameCiphertextSchema, nameIv: ivSchema })
     )
     .max(MAX_VAULT_FOLDERS),
-  // Present exactly when the user has turned sharing on.
+  // Present exactly when the user has turned sharing on; the signing key exactly
+  // when the user has one.
   sharingKey: z
-    .object({ wrappedPrivateKey: base64({ min: 100, max: 400 }), privateKeyIv: ivSchema })
+    .object({
+      wrappedPrivateKey: base64({ min: 100, max: 400 }),
+      privateKeyIv: ivSchema,
+      signing: z
+        .object({ wrappedSigningKey: base64({ min: 100, max: 400 }), signingKeyIv: ivSchema })
+        .nullable(),
+    })
     .nullable(),
 });
 
@@ -360,12 +367,25 @@ export const userIdSchema = z.string().regex(/^c[a-z0-9]{24}$/);
 /** ECDH P-256 public key, SPKI (91 bytes) → 124 base64 chars. The server also checks the point. */
 export const sharingPublicKeySchema = base64({ length: 124 });
 
-/** Turning sharing on: the public key and the private key encrypted under the vault key. */
+/** A PKCS#8 P-256 private key (~138 bytes) + 16-byte tag, encrypted under the vault key. */
+const wrappedPkcs8Schema = base64({ min: 100, max: 400 });
+
+/** A share-signing key: ECDSA P-256 public key (SPKI) and the private key under the vault key. */
+export const signingKeyInput = z.object({
+  signingPublicKey: sharingPublicKeySchema,
+  wrappedSigningKey: wrappedPkcs8Schema,
+  signingKeyIv: ivSchema,
+});
+
+/**
+ * Turning sharing on: the encryption key pair (public key, private key under
+ * the vault key) and the signing key pair.
+ */
 export const sharingKeyPairInput = z.object({
   publicKey: sharingPublicKeySchema,
-  // PKCS#8 P-256 (~138 bytes) + 16-byte tag.
-  wrappedPrivateKey: base64({ min: 100, max: 400 }),
+  wrappedPrivateKey: wrappedPkcs8Schema,
   privateKeyIv: ivSchema,
+  ...signingKeyInput.shape,
 });
 
 export const shareRecipientLookupInput = z.object({
@@ -386,6 +406,8 @@ export const shareItemInput = z.object({
   /** The 256-bit item key wrapped with AES-GCM (32 + 16 bytes). */
   wrappedKey: wrappedVaultKeySchema,
   wrapIv: ivSchema,
+  /** The owner's ECDSA P-256 signature (64 bytes → 88 base64 characters). */
+  signature: base64({ length: 88 }),
 });
 
 export const shareIdInput = z.object({ id: shareIdSchema });

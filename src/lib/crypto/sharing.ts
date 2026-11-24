@@ -23,7 +23,14 @@ import { bufferToBase64, bytesToString, fromBase64, stringToBytes, toBase64 } fr
 //
 // The recipient recomputes `shared` with their private key and the stored
 // ephemeral public key. The server holds only ciphertext, the two public keys
-// and the wrapped item key. The owner needs no key pair of their own.
+// and the wrapped item key.
+//
+// Who sent it: each user with sharing on also has an ECDSA P-256 signing key
+// pair (private key under the vault key, AAD "kc:v2-signing-key|" + userId).
+// The owner signs shareSignatureMessage() (the share AAD, SHA-256 of the
+// ciphertext, both IVs, the wrapped key and the ephemeral public key), and the
+// recipient verifies it with the owner's signing public key. A share the
+// server made up, or changed, fails verification or has no signature.
 //
 // Why ECDH P-256 and not X25519: Web Crypto only gained X25519 in Chrome/Edge 133
 // (2025), Firefox 130 and Safari 17. KeyCrypt targets Next.js's default browsers
@@ -32,14 +39,18 @@ import { bufferToBase64, bytesToString, fromBase64, stringToBytes, toBase64 } fr
 // been in every Web Crypto implementation for years, and its point validation
 // on import is done by the browser. Both curves give ~128-bit security.
 //
-// What this does NOT protect against: the server choosing which public key to
-// return for an email. Owners should compare sharingKeyFingerprint() with the
-// recipient out of band (see docs/threat-model.md).
+// What this does NOT protect against: the server choosing which public keys to
+// return for an email. People should compare sharingKeyFingerprint() (which
+// covers both of a user's public keys) out of band (see docs/threat-model.md).
 
 const CURVE = { name: "ECDH", namedCurve: "P-256" } as const;
 const AES_GCM_256 = { name: "AES-GCM", length: 256 } as const;
 const SEPARATOR = "|";
+const SIGNING_CURVE = { name: "ECDSA", namedCurve: "P-256" } as const;
+const SIGNATURE_ALGORITHM = { name: "ECDSA", hash: "SHA-256" } as const;
 const KEY_PAIR_AAD_PREFIX = "kc:v2-sharing-key";
+const SIGNING_KEY_AAD_PREFIX = "kc:v2-signing-key";
+const SHARE_SIGNATURE_PREFIX = "kc:v2-share-sig";
 const SHARE_AAD_PREFIX = "kc:v2-share";
 const SHARE_HKDF_SALT = "keycrypt:share:v1";
 const SHARE_HKDF_INFO = "keycrypt:share-kek:v1";
@@ -52,6 +63,13 @@ export interface SharingKeyPairRecord {
   publicKey: string;
   wrappedPrivateKey: string;
   privateKeyIv: string;
+}
+
+/** A user's share-signing key pair as stored (all base64; the private key under the vault key). */
+export interface SigningKeyRecord {
+  signingPublicKey: string;
+  wrappedSigningKey: string;
+  signingKeyIv: string;
 }
 
 /** What the server stores for one share (all base64). */
@@ -87,6 +105,11 @@ function checkParts(parts: string[]): void {
 function keyPairAad(userId: string): ArrayBuffer {
   checkParts([userId]);
   return stringToBytes([KEY_PAIR_AAD_PREFIX, userId].join(SEPARATOR)).buffer;
+}
+
+function signingKeyAad(userId: string): ArrayBuffer {
+  checkParts([userId]);
+  return stringToBytes([SIGNING_KEY_AAD_PREFIX, userId].join(SEPARATOR)).buffer;
 }
 
 /**
@@ -125,6 +148,87 @@ export async function isValidSharingPublicKey(spki: string): Promise<boolean> {
   }
 }
 
+// ─── Private keys under the vault key ───────────────────────────────────────
+
+/** AES-GCM(vaultKey, fresh iv, PKCS#8, aad); zeroes the PKCS#8 bytes afterwards. */
+async function sealPkcs8(
+  pkcs8: Uint8Array<ArrayBuffer>,
+  vaultKey: CryptoKey,
+  aad: ArrayBuffer
+): Promise<{ wrapped: string; iv: string }> {
+  try {
+    const iv = generateIv();
+    const wrapped = await globalThis.crypto.subtle.encrypt(
+      { name: "AES-GCM", iv: iv.buffer, additionalData: aad },
+      vaultKey,
+      pkcs8.buffer
+    );
+    return { wrapped: bufferToBase64(wrapped), iv: toBase64(iv) };
+  } finally {
+    pkcs8.fill(0);
+  }
+}
+
+async function openPkcs8(
+  wrapped: string,
+  iv: string,
+  vaultKey: CryptoKey,
+  aad: ArrayBuffer,
+  what: string
+): Promise<Uint8Array<ArrayBuffer>> {
+  try {
+    return new Uint8Array(
+      await globalThis.crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: fromBase64(iv).buffer, additionalData: aad },
+        vaultKey,
+        fromBase64(wrapped).buffer
+      )
+    );
+  } catch {
+    throw new ShareDecryptionError(`Your ${what} can't be opened with this vault key.`);
+  }
+}
+
+async function importPkcs8(
+  pkcs8: Uint8Array<ArrayBuffer>,
+  algorithm: typeof CURVE | typeof SIGNING_CURVE,
+  usages: KeyUsage[]
+): Promise<CryptoKey> {
+  try {
+    return await globalThis.crypto.subtle.importKey(
+      "pkcs8",
+      pkcs8.buffer,
+      algorithm,
+      false,
+      usages
+    );
+  } finally {
+    pkcs8.fill(0);
+  }
+}
+
+async function newKeyPair(
+  algorithm: typeof CURVE | typeof SIGNING_CURVE,
+  usages: KeyUsage[],
+  vaultKey: CryptoKey,
+  aad: ArrayBuffer
+): Promise<{ publicKey: string; wrapped: string; iv: string; privateKey: CryptoKey }> {
+  // Extractable once, only to export it for wrapping below.
+  const pair = await globalThis.crypto.subtle.generateKey(algorithm, true, usages);
+  const spki = await globalThis.crypto.subtle.exportKey("spki", pair.publicKey);
+  const pkcs8 = new Uint8Array(await globalThis.crypto.subtle.exportKey("pkcs8", pair.privateKey));
+  // A private key can't verify; ECDH's only usage is deriveBits.
+  const privateKey = await globalThis.crypto.subtle.importKey(
+    "pkcs8",
+    pkcs8.buffer,
+    algorithm,
+    false,
+    usages.filter((u) => u !== "verify")
+  );
+  const { wrapped, iv } = await sealPkcs8(pkcs8, vaultKey, aad);
+  return { publicKey: bufferToBase64(spki), wrapped, iv, privateKey };
+}
+
 /**
  * A new key pair for `userId`, with the private key encrypted under the vault
  * key. Returns the record to store and a non-extractable copy of the private
@@ -134,30 +238,11 @@ export async function generateSharingKeyPair(
   vaultKey: CryptoKey,
   userId: string
 ): Promise<{ record: SharingKeyPairRecord; privateKey: CryptoKey }> {
-  // Extractable once, only to export it for wrapping below.
-  const pair = await globalThis.crypto.subtle.generateKey(CURVE, true, ["deriveBits"]);
-  const spki = await globalThis.crypto.subtle.exportKey("spki", pair.publicKey);
-  const pkcs8 = new Uint8Array(await globalThis.crypto.subtle.exportKey("pkcs8", pair.privateKey));
-  const iv = generateIv();
-  try {
-    const wrapped = await globalThis.crypto.subtle.encrypt(
-      { name: "AES-GCM", iv: iv.buffer, additionalData: keyPairAad(userId) },
-      vaultKey,
-      pkcs8.buffer
-    );
-    const record = {
-      publicKey: bufferToBase64(spki),
-      wrappedPrivateKey: bufferToBase64(wrapped),
-      privateKeyIv: toBase64(iv),
-    };
-    return { record, privateKey: await importPrivateKey(pkcs8) };
-  } finally {
-    pkcs8.fill(0);
-  }
-}
-
-function importPrivateKey(pkcs8: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
-  return globalThis.crypto.subtle.importKey("pkcs8", pkcs8.buffer, CURVE, false, ["deriveBits"]);
+  const k = await newKeyPair(CURVE, ["deriveBits"], vaultKey, keyPairAad(userId));
+  return {
+    record: { publicKey: k.publicKey, wrappedPrivateKey: k.wrapped, privateKeyIv: k.iv },
+    privateKey: k.privateKey,
+  };
 }
 
 /** Decrypt the user's sharing private key with the vault key (non-extractable result). */
@@ -166,27 +251,14 @@ export async function unwrapSharingPrivateKey(
   vaultKey: CryptoKey,
   userId: string
 ): Promise<CryptoKey> {
-  let pkcs8: Uint8Array<ArrayBuffer>;
-  try {
-    pkcs8 = new Uint8Array(
-      await globalThis.crypto.subtle.decrypt(
-        {
-          name: "AES-GCM",
-          iv: fromBase64(record.privateKeyIv).buffer,
-          additionalData: keyPairAad(userId),
-        },
-        vaultKey,
-        fromBase64(record.wrappedPrivateKey).buffer
-      )
-    );
-  } catch {
-    throw new ShareDecryptionError("Your sharing key can't be opened with this vault key.");
-  }
-  try {
-    return await importPrivateKey(pkcs8);
-  } finally {
-    pkcs8.fill(0);
-  }
+  const pkcs8 = await openPkcs8(
+    record.wrappedPrivateKey,
+    record.privateKeyIv,
+    vaultKey,
+    keyPairAad(userId),
+    "sharing key"
+  );
+  return importPkcs8(pkcs8, CURVE, ["deriveBits"]);
 }
 
 /**
@@ -201,40 +273,162 @@ export async function rewrapSharingPrivateKey(
   userId: string
 ): Promise<Pick<SharingKeyPairRecord, "wrappedPrivateKey" | "privateKeyIv">> {
   const aad = keyPairAad(userId);
-  let pkcs8: Uint8Array<ArrayBuffer>;
+  const pkcs8 = await openPkcs8(
+    record.wrappedPrivateKey,
+    record.privateKeyIv,
+    oldVaultKey,
+    aad,
+    "sharing key"
+  );
+  const { wrapped, iv } = await sealPkcs8(pkcs8, newVaultKey, aad);
+  return { wrappedPrivateKey: wrapped, privateKeyIv: iv };
+}
+
+// ─── Signing keys (who sent a share) ────────────────────────────────────────
+
+/**
+ * A new ECDSA P-256 signing key pair for `userId`, the private key encrypted
+ * under the vault key (AAD "kc:v2-signing-key|<userId>"). Created when sharing
+ * is turned on, or on the next unlock for older key pairs.
+ */
+export async function generateSigningKeyPair(
+  vaultKey: CryptoKey,
+  userId: string
+): Promise<{ record: SigningKeyRecord; privateKey: CryptoKey }> {
+  const k = await newKeyPair(SIGNING_CURVE, ["sign", "verify"], vaultKey, signingKeyAad(userId));
+  return {
+    record: { signingPublicKey: k.publicKey, wrappedSigningKey: k.wrapped, signingKeyIv: k.iv },
+    privateKey: k.privateKey,
+  };
+}
+
+/** Decrypt the user's signing private key with the vault key (non-extractable, sign only). */
+export async function unwrapSigningPrivateKey(
+  record: SigningKeyRecord,
+  vaultKey: CryptoKey,
+  userId: string
+): Promise<CryptoKey> {
+  const pkcs8 = await openPkcs8(
+    record.wrappedSigningKey,
+    record.signingKeyIv,
+    vaultKey,
+    signingKeyAad(userId),
+    "signing key"
+  );
+  return importPkcs8(pkcs8, SIGNING_CURVE, ["sign"]);
+}
+
+/** Vault-key rotation for the signing key: same key pair, private key under the new vault key. */
+export async function rewrapSigningPrivateKey(
+  record: SigningKeyRecord,
+  oldVaultKey: CryptoKey,
+  newVaultKey: CryptoKey,
+  userId: string
+): Promise<Pick<SigningKeyRecord, "wrappedSigningKey" | "signingKeyIv">> {
+  const aad = signingKeyAad(userId);
+  const pkcs8 = await openPkcs8(
+    record.wrappedSigningKey,
+    record.signingKeyIv,
+    oldVaultKey,
+    aad,
+    "signing key"
+  );
+  const { wrapped, iv } = await sealPkcs8(pkcs8, newVaultKey, aad);
+  return { wrappedSigningKey: wrapped, signingKeyIv: iv };
+}
+
+async function importSigningPublicKey(spki: string): Promise<CryptoKey> {
+  return globalThis.crypto.subtle.importKey("spki", fromBase64(spki).buffer, SIGNING_CURVE, false, [
+    "verify",
+  ]);
+}
+
+/** Whether `spki` is a well-formed ECDSA P-256 public key (server-side input check). */
+export async function isValidSigningPublicKey(spki: string): Promise<boolean> {
+  if (spki.length !== SHARING_PUBLIC_KEY_LENGTH) return false;
   try {
-    pkcs8 = new Uint8Array(
-      await globalThis.crypto.subtle.decrypt(
-        { name: "AES-GCM", iv: fromBase64(record.privateKeyIv).buffer, additionalData: aad },
-        oldVaultKey,
-        fromBase64(record.wrappedPrivateKey).buffer
-      )
-    );
+    await importSigningPublicKey(spki);
+    return true;
   } catch {
-    throw new ShareDecryptionError("Your sharing key can't be opened with this vault key.");
-  }
-  try {
-    const iv = generateIv();
-    const wrapped = await globalThis.crypto.subtle.encrypt(
-      { name: "AES-GCM", iv: iv.buffer, additionalData: aad },
-      newVaultKey,
-      pkcs8.buffer
-    );
-    return { wrappedPrivateKey: bufferToBase64(wrapped), privateKeyIv: toBase64(iv) };
-  } finally {
-    pkcs8.fill(0);
+    return false;
   }
 }
 
 /**
- * A short, comparable fingerprint of a public key: SHA-256 of the SPKI bytes
- * as 16 groups of 4 hex digits. Both people read theirs out of band (in
- * person, a call) to make sure the server handed over the right key.
+ * The bytes an owner signs for a share:
+ *   "kc:v2-share-sig|" + shareAad + "|" + hex(SHA-256(ciphertext)) + "|" + iv
+ *   + "|" + wrappedKey + "|" + wrapIv + "|" + ephemeralPublicKey
+ * so the signature covers the row it belongs to (AAD) and everything the
+ * recipient decrypts. Base64 never contains "|".
  */
-export async function sharingKeyFingerprint(spki: string): Promise<string> {
-  const digest = new Uint8Array(
-    await globalThis.crypto.subtle.digest("SHA-256", fromBase64(spki).buffer)
+export async function shareSignatureMessage(
+  sealed: SealedShare,
+  ctx: ShareContext
+): Promise<Uint8Array<ArrayBuffer>> {
+  const digest = await globalThis.crypto.subtle.digest(
+    "SHA-256",
+    fromBase64(sealed.ciphertext).buffer
   );
+  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  return stringToBytes(
+    [
+      SHARE_SIGNATURE_PREFIX,
+      shareAad(ctx),
+      hex,
+      sealed.iv,
+      sealed.wrappedKey,
+      sealed.wrapIv,
+      sealed.ephemeralPublicKey,
+    ].join(SEPARATOR)
+  );
+}
+
+/** The owner's ECDSA P-256 (SHA-256) signature over a share, 64 bytes (r || s), base64. */
+export async function signShare(
+  sealed: SealedShare,
+  ctx: ShareContext,
+  signingPrivateKey: CryptoKey
+): Promise<string> {
+  const message = await shareSignatureMessage(sealed, ctx);
+  return bufferToBase64(
+    await globalThis.crypto.subtle.sign(SIGNATURE_ALGORITHM, signingPrivateKey, message.buffer)
+  );
+}
+
+/** True only when `signature` is the holder of `signingPublicKey`'s signature over this share. */
+export async function verifyShareSignature(
+  sealed: SealedShare,
+  ctx: ShareContext,
+  signature: string,
+  signingPublicKey: string
+): Promise<boolean> {
+  try {
+    const key = await importSigningPublicKey(signingPublicKey);
+    const message = await shareSignatureMessage(sealed, ctx);
+    return await globalThis.crypto.subtle.verify(
+      SIGNATURE_ALGORITHM,
+      key,
+      fromBase64(signature).buffer,
+      message.buffer
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A short, comparable fingerprint of a user's sharing identity: SHA-256 of the
+ * SPKI bytes (the encryption key, followed by the signing key when there is
+ * one) as 16 groups of 4 hex digits. Both people read theirs out of band (in
+ * person, a call) to make sure the server handed over the right keys.
+ */
+export async function sharingKeyFingerprint(spki: string, signingSpki?: string): Promise<string> {
+  const enc = fromBase64(spki);
+  const sig = signingSpki ? fromBase64(signingSpki) : new Uint8Array(0);
+  const bytes = new Uint8Array(enc.length + sig.length);
+  bytes.set(enc);
+  bytes.set(sig, enc.length);
+  const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", bytes.buffer));
   const hex = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
   return (hex.match(/.{4}/g) ?? []).join(" ").toUpperCase();
 }

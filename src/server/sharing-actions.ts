@@ -7,7 +7,11 @@ import { db } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { rateLimiters } from "@/lib/rate-limit";
 import { byEmail } from "@/lib/user-email";
-import { isValidSharingPublicKey } from "@/lib/crypto";
+import {
+  isValidSharingPublicKey,
+  isValidSigningPublicKey,
+  verifyShareSignature,
+} from "@/lib/crypto";
 import {
   INVALID_INPUT,
   itemIdInput,
@@ -16,6 +20,7 @@ import {
   shareItemInput,
   shareRecipientLookupInput,
   sharingKeyPairInput,
+  signingKeyInput,
 } from "@/schemas/server";
 
 // Read-only sharing (src/lib/crypto/sharing.ts). Everything here is ciphertext
@@ -27,12 +32,18 @@ export interface SharingKeyPairRow {
   publicKey: string;
   wrappedPrivateKey: string;
   privateKeyIv: string;
+  /** Null for key pairs made before signed shares (the browser adds one on unlock). */
+  signingPublicKey: string | null;
+  wrappedSigningKey: string | null;
+  signingKeyIv: string | null;
 }
 
 export interface ShareRecipient {
   id: string;
   email: string;
   publicKey: string;
+  /** For the fingerprint; null if the recipient has no signing key yet. */
+  signingPublicKey: string | null;
 }
 
 export interface ItemShareRow {
@@ -53,6 +64,11 @@ export interface SharedWithMeRow {
   ephemeralPublicKey: string;
   wrappedKey: string;
   wrapIv: string;
+  /** The owner's signature, or null for shares made before signed shares. */
+  signature: string | null;
+  /** The owner's public keys, to verify the signature and show the fingerprint. */
+  ownerPublicKey: string | null;
+  ownerSigningPublicKey: string | null;
   createdAt: string;
 }
 
@@ -68,12 +84,29 @@ export async function getSharingKeyPairAction(): Promise<
   if (!session) return { error: "Not authenticated" };
   return db.userKeyPair.findUnique({
     where: { userId: session.user.id },
-    select: { publicKey: true, wrappedPrivateKey: true, privateKeyIv: true },
+    select: {
+      publicKey: true,
+      wrappedPrivateKey: true,
+      privateKeyIv: true,
+      signingPublicKey: true,
+      wrappedSigningKey: true,
+      signingKeyIv: true,
+    },
   });
 }
 
-/** Turn sharing on: store the key pair generated in the browser. Never replaces one. */
-export async function createSharingKeyPairAction(input: SharingKeyPairRow): Promise<{
+/**
+ * Turn sharing on: store the encryption and signing key pairs generated in the
+ * browser. Never replaces them.
+ */
+export async function createSharingKeyPairAction(input: {
+  publicKey: string;
+  wrappedPrivateKey: string;
+  privateKeyIv: string;
+  signingPublicKey: string;
+  wrappedSigningKey: string;
+  signingKeyIv: string;
+}): Promise<{
   error?: string;
 }> {
   const parsed = sharingKeyPairInput.safeParse(input);
@@ -83,7 +116,12 @@ export async function createSharingKeyPairAction(input: SharingKeyPairRow): Prom
   if (!session) return { error: "Not authenticated" };
   const userId = session.user.id;
 
-  if (!(await isValidSharingPublicKey(parsed.data.publicKey))) return { error: INVALID_INPUT };
+  if (
+    !(await isValidSharingPublicKey(parsed.data.publicKey)) ||
+    !(await isValidSigningPublicKey(parsed.data.signingPublicKey))
+  ) {
+    return { error: INVALID_INPUT };
+  }
 
   // Replacing a key pair would make every share already sent to this user
   // unreadable (and would let a stolen session swap in an attacker's key).
@@ -99,6 +137,36 @@ export async function createSharingKeyPairAction(input: SharingKeyPairRow): Prom
   await logAudit(userId, "vault.sharing.enabled");
   revalidatePath("/vault/settings");
   revalidatePath("/vault/shared");
+  return {};
+}
+
+/**
+ * Add a signing key to a key pair made before signed shares (the browser does
+ * this on unlock). Never replaces a signing key that is already set.
+ */
+export async function addSigningKeyAction(input: {
+  signingPublicKey: string;
+  wrappedSigningKey: string;
+  signingKeyIv: string;
+}): Promise<{ error?: string }> {
+  const parsed = signingKeyInput.safeParse(input);
+  if (!parsed.success) return { error: INVALID_INPUT };
+
+  const session = await auth();
+  if (!session) return { error: "Not authenticated" };
+  const userId = session.user.id;
+
+  if (!(await isValidSigningPublicKey(parsed.data.signingPublicKey))) {
+    return { error: INVALID_INPUT };
+  }
+  // userId in WHERE, and only while no signing key is set.
+  const { count } = await db.userKeyPair.updateMany({
+    where: { userId, signingPublicKey: null },
+    data: parsed.data,
+  });
+  if (count === 0) return { error: "Sharing is off, or a signing key is already set." };
+
+  await logAudit(userId, "vault.sharing.signing_key_added");
   return {};
 }
 
@@ -123,20 +191,31 @@ export async function lookupShareRecipientAction(input: {
 
   const user = await db.user.findFirst({
     ...byEmail(parsed.data.email),
-    select: { id: true, email: true, sharingKeyPair: { select: { publicKey: true } } },
+    select: {
+      id: true,
+      email: true,
+      sharingKeyPair: { select: { publicKey: true, signingPublicKey: true } },
+    },
   });
   if (user?.id === userId) return { error: "You can't share an item with yourself." };
   if (!user?.sharingKeyPair) return { error: NO_RECIPIENT };
 
   return {
-    recipient: { id: user.id, email: user.email, publicKey: user.sharingKeyPair.publicKey },
+    recipient: {
+      id: user.id,
+      email: user.email,
+      publicKey: user.sharingKeyPair.publicKey,
+      signingPublicKey: user.sharingKeyPair.signingPublicKey,
+    },
   };
 }
 
 /**
  * Share one of the user's items with a recipient. Sharing the same item with
  * the same person again replaces the earlier copy (that's how an edit reaches
- * them).
+ * them). The owner must have sharing on, with a signing key, and the share must
+ * carry their valid signature (the recipient checks it again; this only keeps
+ * unverifiable shares out).
  */
 export async function shareItemAction(input: {
   shareId: string;
@@ -148,6 +227,7 @@ export async function shareItemAction(input: {
   ephemeralPublicKey: string;
   wrappedKey: string;
   wrapIv: string;
+  signature: string;
 }): Promise<{ error?: string }> {
   const parsed = shareItemInput.safeParse(input);
   if (!parsed.success) return { error: INVALID_INPUT };
@@ -174,6 +254,14 @@ export async function shareItemAction(input: {
   });
   if (!recipient) return { error: NO_RECIPIENT };
 
+  const ownerKeys = await db.userKeyPair.findUnique({
+    where: { userId: ownerId },
+    select: { signingPublicKey: true },
+  });
+  if (!ownerKeys?.signingPublicKey) {
+    return { error: "Turn on sharing in Settings before sharing items." };
+  }
+
   const sealed = {
     ciphertext: data.ciphertext,
     iv: data.iv,
@@ -181,6 +269,10 @@ export async function shareItemAction(input: {
     wrappedKey: data.wrappedKey,
     wrapIv: data.wrapIv,
   };
+  const ctx = { shareId: data.shareId, ownerId, recipientId: data.recipientId, type: item.type };
+  if (!(await verifyShareSignature(sealed, ctx, data.signature, ownerKeys.signingPublicKey))) {
+    return { error: INVALID_INPUT };
+  }
 
   try {
     await db.$transaction(async (tx) => {
@@ -198,6 +290,7 @@ export async function shareItemAction(input: {
           itemId: item.id,
           type: item.type,
           ...sealed,
+          signature: data.signature,
         },
       });
     });
@@ -278,8 +371,15 @@ export async function listSharedWithMeAction(): Promise<SharedWithMeRow[] | { er
       ephemeralPublicKey: true,
       wrappedKey: true,
       wrapIv: true,
+      signature: true,
       createdAt: true,
-      owner: { select: { email: true, name: true } },
+      owner: {
+        select: {
+          email: true,
+          name: true,
+          sharingKeyPair: { select: { publicKey: true, signingPublicKey: true } },
+        },
+      },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -287,6 +387,8 @@ export async function listSharedWithMeAction(): Promise<SharedWithMeRow[] | { er
     ...r,
     ownerEmail: owner.email,
     ownerName: owner.name,
+    ownerPublicKey: owner.sharingKeyPair?.publicKey ?? null,
+    ownerSigningPublicKey: owner.sharingKeyPair?.signingPublicKey ?? null,
     createdAt: createdAt.toISOString(),
   }));
 }

@@ -153,7 +153,10 @@ sharing: item key (random, per share) ──► one shared copy; ECDH P-256(ephe
   `kc:v2-sharing-key|<userId>`, and stored only like that. In memory it is non-extractable. The
   server refuses to replace an existing key pair. P-256 rather than X25519 because Web Crypto only
   gained X25519 in Chrome/Edge 133, Firefox 130 and Safari 17, and KeyCrypt targets older versions
-  too. The reasoning is in the module.
+  too. The reasoning is in the module. The same user also gets an **ECDSA P-256 signing key
+  pair** (`signingPublicKey` in plain text; the private key encrypted with the vault key under AAD
+  `kc:v2-signing-key|<userId>`), never replaced. Key pairs made before signed shares get one on the
+  next unlock (`addSigningKeyAction`, audit `vault.sharing.signing_key_added`).
 - **Sharing an item.** The owner's browser encrypts `{ name, secret }` under a **fresh AES-256-GCM
   item key**. A login's password history is left out. The browser then makes a new ephemeral P-256
   key pair, and ECDH with the recipient's public key plus HKDF-SHA-256 (salt `keycrypt:share:v1`,
@@ -161,7 +164,15 @@ sharing: item key (random, per share) ──► one shared copy; ECDH P-256(ephe
   key. Both the ciphertext and the wrapped key use AAD
   `kc:v2-share|<shareId>|<ownerId>|<recipientId>|<type>`, so the server can't move a share to
   another row, owner, recipient or type. `SharedItem` stores the ciphertext, IVs, the ephemeral
-  public key and the wrapped item key. The owner needs no key pair of their own.
+  public key and the wrapped item key. **The owner must have sharing on**: the browser signs
+  `"kc:v2-share-sig|" + AAD + "|" + hex(SHA-256(ciphertext)) + "|" + iv + "|" + wrappedKey + "|" +
+wrapIv + "|" + ephemeral SPKI` with the owner's signing key, and `SharedItem.signature` stores it
+  (the server checks it too, only to keep unverifiable shares out).
+- **Who sent it.** The recipient's browser verifies the signature with the owner's signing public
+  key and shows **"Verified sender"** with the owner's fingerprint, or **"Unverified sender"**
+  for a missing signature (a share from before signed shares, or one the server stripped) or a
+  signature that doesn't match (changed or made up). A share the server forges, even one sealed
+  correctly for the recipient's key, can't carry the owner's signature.
 - **Read-only snapshot.** The recipient decrypts in their browser and sees the item read-only
   under "Shared with me". **Edits don't propagate**: the copy is the item as it was when shared.
   Sharing again replaces the recipient's copy. Deleting the item (Trash purge), or either account,
@@ -175,14 +186,16 @@ sharing: item key (random, per share) ──► one shared copy; ECDH P-256(ephe
   sign-in and password reset don't reveal whether an email has an account. This lookup does, for
   accounts that **opted in** to sharing, and only to signed-in users, limited to 20 lookups per
   user per hour. The Settings screen says so before sharing is turned on.
-- **Fingerprints.** The server chooses which public key to return for an email, so a malicious
-  server could hand the owner a key of its own and read the share. The share dialog therefore shows
-  the recipient's **key fingerprint** (SHA-256 of the SPKI, 16 groups of 4 hex digits) before
-  sharing, and the recipient sees theirs in Settings → Sharing. Comparing them out of band (in
-  person, on a call) is what rules out a substituted key. Without that comparison, sharing trusts
-  the server.
+- **Fingerprints.** The server chooses which public keys to return for an email, so a malicious
+  server could hand the owner a key of its own and read the share, or give the recipient a signing
+  key of its own for a sender. The fingerprint covers **both** of a user's public keys (SHA-256 of
+  the encryption SPKI followed by the signing SPKI, 16 groups of 4 hex digits). The share dialog
+  shows the recipient's before sharing, the recipient sees the sender's next to "Verified sender",
+  and each user sees their own in Settings → Sharing. Comparing them out of band (in person, on a
+  call) is what rules out substituted keys. Without that comparison, sharing trusts the server.
 - Every action calls `auth()`, validates its input with Zod, scopes queries by the session user as
-  owner or recipient, and writes audit events (`vault.sharing.enabled`, `vault.share.created`,
+  owner or recipient, and writes audit events (`vault.sharing.enabled`,
+  `vault.sharing.signing_key_added`, `vault.share.created`,
   `vault.share.revoked`, `vault.share.removed`). Sharing events go only in the acting user's
   activity log, because log entries carry the acting request's IP and browser.
 
@@ -314,9 +327,10 @@ folder names.
 - for each passkey: its credential id, public key, signature counter, name, and when it was added
   and last used; WebAuthn challenges for 5 minutes at most; for passkeys set up to unlock the vault,
   a copy of the vault key wrapped under the passkey's PRF-derived key (useless without the passkey);
-- for sharing (if turned on): each user's sharing **public key** and their private key encrypted
-  under the vault key; for each share, **who shared with whom**, which item and its type, when, and
-  the ciphertext and wrapped item key (useless without the recipient's private key);
+- for sharing (if turned on): each user's sharing and signing **public keys** and their private
+  keys encrypted under the vault key; for each share, **who shared with whom**, which item and its
+  type, when, the ciphertext and wrapped item key (useless without the recipient's private key),
+  and the owner's signature;
 - an **audit log** of account events with timestamp, **IP address and browser (user agent)**,
   item type on create and export format, kept for **180 days** (older entries are deleted by a
   daily job, `GET /api/cron/prune-audit`, and, where no scheduler runs, by the server itself at most
@@ -419,12 +433,11 @@ browser.
   may already have seen or copied it. A shared copy is also a snapshot: if the owner changes the
   password and doesn't share again, the recipient keeps the old one. The server can withhold
   shares or keep serving a revoked one, as with items.
-- **A forged share sender.** A share proves who can read it, not who sent it: the ephemeral ECDH
-  exchange authenticates no sender, and `ownerId` is set by the server. A malicious or
-  compromised server can therefore create a `SharedItem` that claims to come from any user, with
-  content of its choosing (for example a login that points at a phishing site), and the
-  recipient's browser can't tell it from a real share. The fingerprint comparison checks the
-  recipient's key, not the sender. See "Future work".
+- **A forged share sender, when the recipient ignores the warning or skips the fingerprint.**
+  Shares are signed by their owner, so a share the server makes up or changes shows as
+  "Unverified sender". The server can still (a) strip signatures, which looks the same as a share
+  from before signed shares, (b) hand the recipient a signing key of its own for the sender,
+  which only an out-of-band fingerprint comparison catches, and (c) withhold shares.
 - **Locking someone out of password sign-in, with many IP addresses.** The per-email ceiling (100
   attempts per hour across all IPs) only counts attempts the per-IP limits let through, so one
   address adds at most 20 an hour and can't lock anyone out. Someone with five or more addresses
@@ -446,8 +459,6 @@ browser.
   a list of the vault's items (id, type, version and the metadata above) signed or MACed with a key
   derived from the vault key and checked by the browser on every load. Until then, those attacks
   are not covered.
-- **Signed shares.** A signing key next to each user's sharing key pair, so a recipient can check
-  who sent a share, with both public keys covered by the fingerprint.
 
 ## Reporting
 
