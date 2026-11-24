@@ -21,6 +21,7 @@ const LABELS: Record<string, string> = {
   "vault.unlock_key.removed": "Passkey no longer unlocks the vault",
   "vault.setup": "Vault created",
   "vault.upgraded": "Vault encryption upgraded",
+  "vault.key.rotated": "Vault key rotated",
   "vault.master_password.changed": "Master password changed",
   "vault.item.create": "Item created",
   "vault.item.delete": "Item deleted",

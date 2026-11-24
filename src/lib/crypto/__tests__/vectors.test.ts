@@ -14,8 +14,10 @@ import {
   openShare,
   parseKdfConfig,
   parseRecoveryKey,
+  rewrapSharingPrivateKey,
   shareAad,
   sharingKeyFingerprint,
+  unwrapSharingPrivateKey,
   unwrapVaultKey,
   vaultUnlockPrfInput,
   verifyVaultKey,
@@ -80,6 +82,55 @@ describe("the app's implementation matches the vectors", () => {
     await expect(
       decryptItem(await vaultKey(), { ciphertext: v.ciphertextBase64, iv: v.ivBase64 }, `${v.aad}x`)
     ).rejects.toThrow();
+  });
+
+  it("rotation: the new key under the same KEK, the item re-sealed with the same AAD, the sharing key moved", async () => {
+    const v = V.rotation;
+    const raw = (h: string) =>
+      crypto.subtle.importKey("raw", hex(h), "AES-GCM", false, ["encrypt", "decrypt"]);
+    const kek = await crypto.subtle.importKey(
+      "raw",
+      hex(v.masterPasswordWrap.kekHex),
+      "AES-GCM",
+      false,
+      ["wrapKey", "unwrapKey"]
+    );
+    expect(
+      await unwrapToHex(
+        v.masterPasswordWrap.wrappedVaultKeyBase64,
+        v.masterPasswordWrap.wrapIvBase64,
+        kek
+      )
+    ).toBe(v.newVaultKeyHex);
+
+    const newKey = await raw(v.newVaultKeyHex);
+    const item = { ciphertext: v.item.ciphertextBase64, iv: v.item.ivBase64 };
+    expect(v.item.aad).toBe(V.item.aad);
+    expect(await decryptItem(newKey, item, v.item.aad)).toEqual(JSON.parse(v.item.plaintextJson));
+    await expect(decryptItem(await vaultKey(), item, v.item.aad)).rejects.toThrow();
+
+    const s = v.sharingPrivateKey;
+    const before = {
+      publicKey: s.publicKeySpkiBase64,
+      wrappedPrivateKey: s.oldCiphertextBase64,
+      privateKeyIv: s.oldIvBase64,
+    };
+    const after = {
+      ...before,
+      wrappedPrivateKey: s.newCiphertextBase64,
+      privateKeyIv: s.newIvBase64,
+    };
+    await expect(
+      unwrapSharingPrivateKey(before, await vaultKey(), V.userId)
+    ).resolves.toBeDefined();
+    await expect(unwrapSharingPrivateKey(after, newKey, V.userId)).resolves.toBeDefined();
+    await expect(unwrapSharingPrivateKey(after, await vaultKey(), V.userId)).rejects.toThrow();
+    // The app's rewrap of the old record opens with the new key.
+    const moved = {
+      ...before,
+      ...(await rewrapSharingPrivateKey(before, await vaultKey(), newKey, V.userId)),
+    };
+    await expect(unwrapSharingPrivateKey(moved, newKey, V.userId)).resolves.toBeDefined();
   });
 
   it("folder: AAD string and AES-256-GCM of { name }", async () => {

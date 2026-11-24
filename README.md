@@ -86,7 +86,8 @@ The vault key exists only in this page's memory. It is never written to disk or 
 - Argon2id key derivation (64 MiB, 3 iterations) in a Web Worker, wrapping a random 256-bit vault key
 - Nonce-based Content Security Policy (CSP) + HSTS in production
 - Auto-lock after 15 minutes of inactivity or 5 minutes in a hidden tab (also checked on wake from sleep)
-- Master password change re-wraps the vault key in the browser; items are not re-encrypted and the vault key isn't rotated (see the threat model)
+- Master password change re-wraps the vault key in the browser; items are not re-encrypted
+- Vault-key rotation (Settings): a new random vault key, every item, folder name and the sharing key re-encrypted under it in the browser, a new recovery key, passkey-unlock wraps removed
 
 ### Vault UX
 
@@ -531,7 +532,7 @@ KeyCrypt is the verifiable, readable password manager for self-hosters and famil
 1. **An independent security review**, starting from the [review pack](docs/security-review.md).
 2. **Vault integrity against a malicious server**: per-item versions and an authenticated item
    list, so rollback, withholding and metadata changes are detected (threat model, "Future
-   work"); plus vault-key rotation and signed shares.
+   work"); plus signed shares.
 3. **Families**: shared vaults with roles, then emergency access (a trusted contact can request
    access after a waiting period you set).
 4. **For operators**: an admin page, and Bitwarden and KeePass importers.

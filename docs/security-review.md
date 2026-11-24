@@ -159,7 +159,7 @@ These must hold everywhere. A counterexample to any of them is a finding.
  crypto v1 (read only, upgraded on unlock): vault key = PBKDF2-SHA-256(master password, salt, 600 000)
 ```
 
-Changing the master password re-wraps the same vault key (items are not re-encrypted, and the vault key is never rotated: an old master password plus an old wrapped copy still derives it). Using the
+Changing the master password re-wraps the same vault key (items are not re-encrypted: an old master password plus an old wrapped copy still derives it). **Rotating the vault key** (Settings → Vault key, `rotate-vault-key.ts` → `rotateVaultKeyAction`) replaces it: every item, folder name and the sharing private key re-encrypted under a new random key with the same AAD, new master-password and recovery wraps and verifier, passkey-unlock wraps deleted, all in one Serializable transaction that requires the exact current item and folder sets (test vector `rotation`). Using the
 recovery key sets a new master password the same way. Account sign-in (Argon2id hash on the
 server, optional TOTP, passkeys) is separate from all of this; see
 [ADR 0001](adr/0001-account-and-master-password.md) for why there are two passwords.
@@ -323,9 +323,10 @@ Accepted and documented in the threat model's
 - **Sign-in lockout with many IPs**: one IP can't lock an account (it adds at most 20 attempts an
   hour to the 100-per-hour per-email ceiling), but five or more addresses together can block that
   user's password sign-in (passkey sign-in still works).
-- **No vault-key rotation**: changing the master password re-wraps the same vault key, so an old
-  master password plus an old wrapped copy (backup, offline copy, leaked `VaultMeta` row) still
-  derives it.
+- **Rotation doesn't reach old copies**: an old master password or recovery key plus an old
+  wrapped copy (backup, offline copy, leaked `VaultMeta` row) still derives the old key and opens
+  what that copy holds. Rotation protects what is written afterwards; offline copies on other
+  devices and an unlocked extension keep the old key until they reload or lock.
 - **Metadata**: item types, counts, sizes, timestamps, folder membership, who shares with whom
   and the activity log (IP, browser) are visible to the server.
 - **Compromised device, phishing, weak master passwords, side channels in the browser.**

@@ -222,6 +222,36 @@ export const recoverVaultInput = z.object({
   newWrapIv: ivSchema,
 });
 
+/** Most folders one vault can hold (folder names are re-encrypted in one request on rotation). */
+export const MAX_VAULT_FOLDERS = 1_000;
+
+/**
+ * Vault-key rotation: a new random vault key, with every item, folder name and
+ * the sharing private key re-encrypted under it, and new master-password and
+ * recovery wraps and verifier. The current wrapped key is the client's proof.
+ */
+export const rotateVaultKeyInput = z.object({
+  currentWrappedVaultKey: wrappedVaultKeySchema,
+  currentWrapIv: ivSchema,
+  newWrappedVaultKey: wrappedVaultKeySchema,
+  newWrapIv: ivSchema,
+  newVerificationBlob: verificationBlobSchema,
+  newVerificationIv: ivSchema,
+  ...recoveryWrapFields,
+  items: z
+    .array(z.object({ id: idSchema, ciphertext: ciphertextSchema, iv: ivSchema }))
+    .max(MAX_VAULT_ITEMS),
+  folders: z
+    .array(
+      z.object({ id: folderIdSchema, nameCiphertext: folderNameCiphertextSchema, nameIv: ivSchema })
+    )
+    .max(MAX_VAULT_FOLDERS),
+  // Present exactly when the user has turned sharing on.
+  sharingKey: z
+    .object({ wrappedPrivateKey: base64({ min: 100, max: 400 }), privateKeyIv: ivSchema })
+    .nullable(),
+});
+
 /** A 6-digit TOTP code (a space in the middle is allowed). */
 export const totpCodeInput = z.object({ code: z.string().regex(/^\d{3}\s?\d{3}$/) });
 

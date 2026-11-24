@@ -89,8 +89,18 @@ sharing: item key (random, per share) ──► one shared copy; ECDH P-256(ephe
 - **Vault key**: a random 256-bit AES-GCM key, created in the browser at setup. It is stored on the
   server only **wrapped** (AES-GCM, fresh 12-byte IV) under the KEK (`key-wrapping.ts`). In memory
   it is a **non-extractable** `CryptoKey` (`vault-key.ts`), never persisted, and dropped when the
-  vault locks. Changing the master password re-wraps the same key; items are not touched, and the
-  vault key is never rotated (see "Attacks not covered").
+  vault locks. Changing the master password re-wraps the same key; items are not touched. The
+  key can be **rotated** from Settings (below).
+- **Vault-key rotation** (Settings → Vault key; `src/features/vault/rotate-vault-key.ts`,
+  `rotateVaultKeyAction`): the browser generates a new random vault key and, after the master
+  password unwraps the old one, decrypts every item (Trash included), every folder name and the
+  sharing private key, and encrypts them again under the new key with the same AAD and fresh IVs.
+  The new key is wrapped under the same master-password KEK and under a **new** recovery key (the
+  old recovery key stops working), with a new verifier. The server stores it all in one
+  Serializable transaction that requires the current wrapped key and exactly the current item and
+  folder sets, deletes every passkey-unlock wrap (passkeys must be enrolled again to unlock), needs
+  a recent account-password confirmation, and logs `vault.key.rotated` (counts only). Other open
+  tabs in the same browser lock (`BroadcastChannel`, no key material).
 - **Unlock check**: a known plaintext encrypted under the vault key (the verification blob) is
   decrypted in the browser. Nothing about the master password is compared on the server.
 - **Recovery key**: 128 random bits shown once as grouped base32. A second KEK is derived with
@@ -366,13 +376,16 @@ browser.
   for, and the server checks the origin), but only if the user signs in with the passkey: the
   account password still works, and the vault is still unlocked by typing the master password,
   which a look-alike page can capture.
-- **An old master password together with an old wrapped key.** Changing the master password
-  re-wraps the same vault key; it doesn't rotate it. Someone who learned the old master password
-  and also holds a copy of the vault key wrapped under it (a database backup, the encrypted offline
-  copy on a device, a leaked `VaultMeta` row) can still derive the vault key, and it decrypts
-  every item, including ones added after the change. Changing the password stops the old one from
-  unlocking the live vault, not from opening those copies. There is no way to rotate the vault
-  key yet.
+- **An old master password together with an old wrapped key, before a rotation.** Changing the
+  master password re-wraps the same vault key; it doesn't rotate it. Someone who learned the old
+  master password (or holds an old recovery key) and also a copy of the vault key wrapped under it
+  (a database backup, the encrypted offline copy on a device, a leaked `VaultMeta` row) can derive
+  the vault key. **Rotating the vault key** (above) limits this to what that copy already
+  contained: items added or changed after the rotation are encrypted under the new key, and the
+  old wraps, old recovery key and old offline copies can't decrypt them. It can't take back data
+  that was in the copy before the rotation. Offline copies on other devices keep the old key and
+  old ciphertext until those devices next load the vault online, and a browser extension or tab
+  in another browser that is still unlocked holds the old key until it locks.
 - **Weak master passwords.** Argon2id slows offline guessing but can't save a password that's in
   a wordlist. Every password a person chooses (account and master) must be at least 12 characters
   and rated Strong by zxcvbn (`src/schemas/password.ts`; the server re-checks account passwords),
@@ -433,10 +446,6 @@ browser.
   a list of the vault's items (id, type, version and the metadata above) signed or MACed with a key
   derived from the vault key and checked by the browser on every load. Until then, those attacks
   are not covered.
-- **Rotating the vault key.** A "rotate vault key" action that re-encrypts every item and folder
-  name and the sharing private key under a new random vault key, and replaces the
-  master-password, recovery and passkey wraps, so an old master password plus an old wrapped copy
-  stops working.
 - **Signed shares.** A signing key next to each user's sharing key pair, so a recipient can check
   who sent a share, with both public keys covered by the fingerprint.
 

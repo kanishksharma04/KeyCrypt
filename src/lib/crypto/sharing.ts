@@ -190,6 +190,43 @@ export async function unwrapSharingPrivateKey(
 }
 
 /**
+ * Vault-key rotation: decrypt the sharing private key with the old vault key
+ * and encrypt it again under the new one, with the same AAD and a fresh IV.
+ * The key pair itself (and so every share already sent to this user) is unchanged.
+ */
+export async function rewrapSharingPrivateKey(
+  record: SharingKeyPairRecord,
+  oldVaultKey: CryptoKey,
+  newVaultKey: CryptoKey,
+  userId: string
+): Promise<Pick<SharingKeyPairRecord, "wrappedPrivateKey" | "privateKeyIv">> {
+  const aad = keyPairAad(userId);
+  let pkcs8: Uint8Array<ArrayBuffer>;
+  try {
+    pkcs8 = new Uint8Array(
+      await globalThis.crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: fromBase64(record.privateKeyIv).buffer, additionalData: aad },
+        oldVaultKey,
+        fromBase64(record.wrappedPrivateKey).buffer
+      )
+    );
+  } catch {
+    throw new ShareDecryptionError("Your sharing key can't be opened with this vault key.");
+  }
+  try {
+    const iv = generateIv();
+    const wrapped = await globalThis.crypto.subtle.encrypt(
+      { name: "AES-GCM", iv: iv.buffer, additionalData: aad },
+      newVaultKey,
+      pkcs8.buffer
+    );
+    return { wrappedPrivateKey: bufferToBase64(wrapped), privateKeyIv: toBase64(iv) };
+  } finally {
+    pkcs8.fill(0);
+  }
+}
+
+/**
  * A short, comparable fingerprint of a public key: SHA-256 of the SPKI bytes
  * as 16 groups of 4 hex digits. Both people read theirs out of band (in
  * person, a call) to make sure the server handed over the right key.

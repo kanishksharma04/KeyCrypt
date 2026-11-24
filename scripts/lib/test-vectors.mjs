@@ -231,6 +231,33 @@ export async function computeTestVectors() {
   const sharePlaintext = JSON.stringify(share.payload);
   const shareCiphertext = await aesGcm(shareItemKey, shareIv, enc.encode(sharePlaintext), shareAad);
   const shareWrappedKey = await aesGcm(shareKek, shareWrapIv, shareItemKey, shareAad);
+  // 8. Vault-key rotation: a new vault key; the item re-sealed under it with the
+  //    SAME AAD; the new key wrapped under the same master-password KEK; the
+  //    user's sharing private key (PKCS#8) encrypted under the old and the new key.
+  const newVaultKey = range(0x90, 32);
+  const rotationWrapIv = range(0xa8, 12);
+  const rotationWrappedKey = await aesGcm(kek, rotationWrapIv, newVaultKey);
+  const rotationItemIv = range(0xc8, 12);
+  const rotationItemCiphertext = await aesGcm(
+    newVaultKey,
+    rotationItemIv,
+    enc.encode(itemPlaintext),
+    itemAad
+  );
+  const sharingKeyAad = `kc:v2-sharing-key|${USER_ID}`;
+  const sharingPkcs8 = new Uint8Array(
+    await subtle.exportKey(
+      "pkcs8",
+      await subtle.importKey("jwk", RECIPIENT_JWK, { name: "ECDH", namedCurve: "P-256" }, true, [
+        "deriveBits",
+      ])
+    )
+  );
+  const oldSharingIv = range(0xd8, 12);
+  const newSharingIv = range(0xe8, 12);
+  const oldSharingCiphertext = await aesGcm(VAULT_KEY, oldSharingIv, sharingPkcs8, sharingKeyAad);
+  const newSharingCiphertext = await aesGcm(newVaultKey, newSharingIv, sharingPkcs8, sharingKeyAad);
+
   const fingerprint = toHex(await subtle.digest("SHA-256", Buffer.from(recipientSpki, "base64")))
     .toUpperCase()
     .match(/.{4}/g)
@@ -325,6 +352,29 @@ export async function computeTestVectors() {
       ciphertextBase64: b64(shareCiphertext),
       wrapIvBase64: b64(shareWrapIv),
       wrappedKeyBase64: b64(shareWrappedKey),
+    },
+    rotation: {
+      newVaultKeyHex: toHex(newVaultKey),
+      masterPasswordWrap: {
+        kekHex: toHex(kek),
+        wrapIvBase64: b64(rotationWrapIv),
+        wrappedVaultKeyBase64: b64(rotationWrappedKey),
+      },
+      item: {
+        aad: itemAad,
+        plaintextJson: itemPlaintext,
+        ivBase64: b64(rotationItemIv),
+        ciphertextBase64: b64(rotationItemCiphertext),
+      },
+      sharingPrivateKey: {
+        aad: sharingKeyAad,
+        publicKeySpkiBase64: recipientSpki,
+        pkcs8Base64: b64(sharingPkcs8),
+        oldIvBase64: b64(oldSharingIv),
+        oldCiphertextBase64: b64(oldSharingCiphertext),
+        newIvBase64: b64(newSharingIv),
+        newCiphertextBase64: b64(newSharingCiphertext),
+      },
     },
   };
 }

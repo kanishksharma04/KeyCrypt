@@ -13,6 +13,7 @@ import {
   SHARING_PUBLIC_KEY_LENGTH,
   toBase64,
   unwrapSharingPrivateKey,
+  rewrapSharingPrivateKey,
   type SealedShare,
   type ShareContext,
 } from "../index";
@@ -65,6 +66,30 @@ describe("sharing key pairs", () => {
         vaultKey,
         BOB
       )
+    ).rejects.toBeInstanceOf(ShareDecryptionError);
+  });
+
+  it("move to a new vault key on rotation: same key pair, old vault key no longer opens it", async () => {
+    const { vaultKey, record } = await recipient(BOB);
+    const newVaultKey = await generateVaultKey();
+    const rewrapped = await rewrapSharingPrivateKey(record, vaultKey, newVaultKey, BOB);
+    expect(rewrapped.privateKeyIv).not.toBe(record.privateKeyIv);
+    const moved = { ...record, ...rewrapped };
+
+    // A share sealed for the unchanged public key still opens with the moved private key.
+    const sealed = await sealShare(PAYLOAD, record.publicKey, CTX);
+    const key = await unwrapSharingPrivateKey(moved, newVaultKey, BOB);
+    expect(await openShare(sealed, key, record.publicKey, CTX)).toEqual(PAYLOAD);
+
+    await expect(unwrapSharingPrivateKey(moved, vaultKey, BOB)).rejects.toBeInstanceOf(
+      ShareDecryptionError
+    );
+    // The wrong old key, or another user's AAD, is refused.
+    await expect(
+      rewrapSharingPrivateKey(record, newVaultKey, newVaultKey, BOB)
+    ).rejects.toBeInstanceOf(ShareDecryptionError);
+    await expect(
+      rewrapSharingPrivateKey(record, vaultKey, newVaultKey, CAROL)
     ).rejects.toBeInstanceOf(ShareDecryptionError);
   });
 

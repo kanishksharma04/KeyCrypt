@@ -5,6 +5,7 @@ import { ChangeMasterPasswordForm } from "@/features/vault/change-master-passwor
 import { SignOutAllDevicesButton } from "@/features/vault/sign-out-all-devices-button";
 import { ExportVault } from "@/features/vault/export-vault";
 import { RecoveryKitSettings } from "@/features/vault/recovery-kit-settings";
+import { RotateVaultKeySettings } from "@/features/vault/rotate-vault-key-settings";
 import { db } from "@/lib/db";
 import { getRecentActivityAction } from "@/server/activity-actions";
 import { RecentActivity } from "@/features/vault/recent-activity";
@@ -116,6 +117,21 @@ export default async function SettingsPage() {
           <RecoveryKitSettings
             recoveryCreatedAt={vaultMeta?.recoveryCreatedAt?.toISOString() ?? null}
           />
+        </div>
+      </section>
+
+      {/* Vault key rotation */}
+      <section aria-labelledby="vault-key-heading" className="mb-10">
+        <h2 id="vault-key-heading" className="mb-1 text-base font-semibold">
+          Vault key
+        </h2>
+        <p className="text-muted-foreground mb-4 text-sm">
+          Rotate the key that encrypts your vault, for example if you think an old recovery key, a
+          device or a backup of your encrypted vault was exposed. Changing your master password
+          doesn&apos;t change this key.
+        </p>
+        <div className="bg-card rounded-xl border p-4 shadow-xs">
+          <RotateVaultKeySettings />
         </div>
       </section>
 

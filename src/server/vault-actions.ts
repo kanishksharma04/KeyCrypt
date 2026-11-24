@@ -9,6 +9,7 @@ import { VAULT_CHANGED_ERROR } from "@/lib/action-errors";
 import {
   INVALID_INPUT,
   recoverVaultInput,
+  rotateVaultKeyInput,
   setRecoveryKeyInput,
   setupVaultInput,
   upgradeVaultInput,
@@ -222,10 +223,14 @@ export async function upgradeVaultAction(input: {
 
 /** Run `work` in a Serializable transaction; map conflicts to VAULT_CHANGED_ERROR. */
 async function rewriteKeyMaterial(
-  work: (tx: Prisma.TransactionClient) => Promise<void>
+  work: (tx: Prisma.TransactionClient) => Promise<void>,
+  { timeout }: { timeout?: number } = {}
 ): Promise<{ error?: string }> {
   try {
-    await db.$transaction(work, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    await db.$transaction(work, {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      timeout,
+    });
     return {};
   } catch (err) {
     const serializationFailure =
@@ -345,6 +350,143 @@ export async function recoverVaultAction(input: {
   if (result.error) return result;
 
   await logAudit(userId, "vault.recovery.used");
+  return {};
+}
+
+// ─── Vault-key rotation ──────────────────────────────────────────────────────
+
+/** True when `submitted` lists exactly the ids in `existing`, each once. */
+function sameIds(existing: readonly { id: string }[], submitted: readonly { id: string }[]) {
+  const ids = new Set(submitted.map((s) => s.id));
+  return (
+    ids.size === submitted.length &&
+    ids.size === existing.length &&
+    existing.every((e) => ids.has(e.id))
+  );
+}
+
+/**
+ * Replace the vault key. The browser generated a new random key, re-encrypted
+ * every item (Trash included), every folder name and the sharing private key
+ * under it, and wrapped it under the master-password KEK and a NEW recovery
+ * key. The old recovery key stops working, and passkey-unlock wraps (of the
+ * old key) are deleted, so passkeys must be enrolled again to unlock.
+ *
+ * Needs a recent account-password confirmation, the current master-password
+ * wrap (proof the client unwrapped it) and EXACTLY the current item and folder
+ * sets; Serializable isolation aborts on concurrent edits (VAULT_CHANGED_ERROR,
+ * which the client retries once). Item timestamps are kept: the content didn't change.
+ */
+export async function rotateVaultKeyAction(input: {
+  currentWrappedVaultKey: string;
+  currentWrapIv: string;
+  newWrappedVaultKey: string;
+  newWrapIv: string;
+  newVerificationBlob: string;
+  newVerificationIv: string;
+  recoveryWrappedKey: string;
+  recoveryIv: string;
+  items: { id: string; ciphertext: string; iv: string }[];
+  folders: { id: string; nameCiphertext: string; nameIv: string }[];
+  sharingKey: { wrappedPrivateKey: string; privateKeyIv: string } | null;
+}): Promise<{ error?: string }> {
+  const parsed = rotateVaultKeyInput.safeParse(input);
+  if (!parsed.success) return { error: INVALID_INPUT };
+  const data = parsed.data;
+
+  const session = await auth();
+  if (!session) return { error: "Not authenticated" };
+  const userId = session.user.id;
+
+  const reauth = await requireRecentReauth(userId);
+  if (!reauth.ok) return { error: reauth.error };
+
+  let removedUnlockKeys = 0;
+  const result = await rewriteKeyMaterial(
+    async (tx) => {
+      const meta = await tx.vaultMeta.findUnique({
+        where: { userId },
+        select: { cryptoVersion: true, wrappedVaultKey: true, wrapIv: true },
+      });
+      if (
+        !meta ||
+        meta.cryptoVersion !== 2 ||
+        meta.wrappedVaultKey !== data.currentWrappedVaultKey ||
+        meta.wrapIv !== data.currentWrapIv
+      ) {
+        throw new VaultChangedError();
+      }
+
+      const [items, folders, keyPair] = await Promise.all([
+        tx.vaultItem.findMany({ where: { userId }, select: { id: true, updatedAt: true } }),
+        tx.folder.findMany({ where: { userId }, select: { id: true } }),
+        tx.userKeyPair.findUnique({ where: { userId }, select: { userId: true } }),
+      ]);
+      if (!sameIds(items, data.items) || !sameIds(folders, data.folders)) {
+        throw new VaultChangedError();
+      }
+      if (!!keyPair !== !!data.sharingKey) throw new VaultChangedError();
+
+      const updatedAt = new Map(items.map((i) => [i.id, i.updatedAt]));
+      for (const item of data.items) {
+        const { count } = await tx.vaultItem.updateMany({
+          where: { id: item.id, userId },
+          // The name lives inside the new ciphertext; keep the item's timestamp.
+          data: {
+            ciphertext: item.ciphertext,
+            iv: item.iv,
+            name: null,
+            updatedAt: updatedAt.get(item.id),
+          },
+        });
+        if (count !== 1) throw new VaultChangedError();
+      }
+      for (const folder of data.folders) {
+        const { count } = await tx.folder.updateMany({
+          where: { id: folder.id, userId },
+          data: { nameCiphertext: folder.nameCiphertext, nameIv: folder.nameIv },
+        });
+        if (count !== 1) throw new VaultChangedError();
+      }
+      if (data.sharingKey) {
+        await tx.userKeyPair.update({
+          where: { userId },
+          data: {
+            wrappedPrivateKey: data.sharingKey.wrappedPrivateKey,
+            privateKeyIv: data.sharingKey.privateKeyIv,
+          },
+        });
+      }
+
+      // Wraps of the old key: useless now, and must not outlive it.
+      removedUnlockKeys = (await tx.vaultUnlockKey.deleteMany({ where: { userId } })).count;
+
+      await tx.vaultMeta.update({
+        where: { userId },
+        data: {
+          wrappedVaultKey: data.newWrappedVaultKey,
+          wrapIv: data.newWrapIv,
+          verificationBlob: data.newVerificationBlob,
+          verificationIv: data.newVerificationIv,
+          recoveryWrappedKey: data.recoveryWrappedKey,
+          recoveryIv: data.recoveryIv,
+          recoveryCreatedAt: new Date(),
+          // The new recovery key is shown once; confirmed when the user says they saved it.
+          recoveryConfirmedAt: null,
+        },
+      });
+    },
+    { timeout: 60_000 }
+  );
+  if (result.error) return result;
+
+  await logAudit(userId, "vault.key.rotated", {
+    items: data.items.length,
+    folders: data.folders.length,
+    sharingKey: data.sharingKey !== null,
+    passkeyUnlocksRemoved: removedUnlockKeys,
+  });
+  await logAudit(userId, "vault.recovery.created");
   return {};
 }
 

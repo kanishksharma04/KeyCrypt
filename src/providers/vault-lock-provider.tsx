@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { clearVaultKey, isVaultUnlocked } from "@/lib/crypto";
 import { ACTIVITY_THROTTLE_MS, LOCK_CHECK_INTERVAL_MS, shouldLock } from "@/lib/vault-lock";
+import { onVaultKeyRotatedElsewhere } from "@/lib/vault-events";
 
 const ACTIVITY_EVENTS = ["mousemove", "keydown", "click", "scroll", "touchstart"] as const;
 
@@ -66,12 +67,16 @@ export function VaultLockProvider({ children }: { children: React.ReactNode }) {
     // with the page's memory anyway.
     const onUnload = () => clearVaultKey();
 
+    // Another tab rotated the vault key: this tab's key no longer opens the vault.
+    const stopListening = onVaultKeyRotatedElsewhere(lock);
+
     const interval = setInterval(check, LOCK_CHECK_INTERVAL_MS);
     ACTIVITY_EVENTS.forEach((e) => window.addEventListener(e, onActivity, { passive: true }));
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("beforeunload", onUnload);
 
     return () => {
+      stopListening();
       clearInterval(interval);
       ACTIVITY_EVENTS.forEach((e) => window.removeEventListener(e, onActivity));
       document.removeEventListener("visibilitychange", onVisibilityChange);

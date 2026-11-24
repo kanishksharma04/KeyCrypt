@@ -58,7 +58,11 @@ and decryption happens in the browser.
   writes, and the browser bounds-checks stored params before deriving. The CSP allows
   `'wasm-unsafe-eval'` (WebAssembly only) for this. In memory it is always
   **non-extractable**; a short-lived extractable copy is unwrapped only to re-wrap it.
-  Changing the master password re-wraps the key; items are untouched. `VaultMeta.cryptoVersion`
+  Changing the master password re-wraps the key; items are untouched. **Rotation** (Settings →
+  Vault key, `src/features/vault/rotate-vault-key.ts` → `rotateVaultKeyAction`) replaces the key:
+  items, folder names and the sharing private key re-encrypted (same AAD), new master-password and
+  recovery wraps and verifier, passkey-unlock wraps deleted; Serializable, exact item/folder sets,
+  `requireRecentReauth`, audit `vault.key.rotated`; other tabs lock (`src/lib/vault-events.ts`). `VaultMeta.cryptoVersion`
   1 vaults (vaultKey = PBKDF2(master, salt)) are upgraded on unlock (`upgradeVaultAction`,
   needs a recent account-password confirmation); an unlocked vault is always v2.
   Browser-side flows live in `src/features/vault/vault-crypto.ts`.

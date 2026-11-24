@@ -107,6 +107,7 @@ export { countPasswordBreaches, sha1Hex, BreachCheckError, PWNED_PASSWORDS_ORIGI
 export {
   generateSharingKeyPair,
   unwrapSharingPrivateKey,
+  rewrapSharingPrivateKey,
   importSharingPublicKey,
   isValidSharingPublicKey,
   sharingKeyFingerprint,

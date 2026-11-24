@@ -115,5 +115,28 @@
     "ciphertextBase64": "Yth/ng4JU+Fws0hl4BuTFXDPxmUcRcpA4IOowPMU38UGpru9waH3vh7NsKhfCwyk1Chl+KYZXHbN5XFob3b8DA==",
     "wrapIvBase64": "gIGCg4SFhoeIiYqL",
     "wrappedKeyBase64": "0s5ZTjqknOqsDfhv0gzblMwyfLC5h3zRLnZ40e8IPcdRQpFIfzabIGLwwN758b37"
+  },
+  "rotation": {
+    "newVaultKeyHex": "909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+    "masterPasswordWrap": {
+      "kekHex": "4c28c8348033a94a38d093b675d72e073aaed8473afa7b14c2c863355470226c",
+      "wrapIvBase64": "qKmqq6ytrq+wsbKz",
+      "wrappedVaultKeyBase64": "6DlD4KM7oaYVoMbaUMVjMcDA4FecG0j1n+cP5LZtp/eQZhIR0zB8mELcWs8AxaQ6"
+    },
+    "item": {
+      "aad": "kc:v2|cvectoruser00000000000001|3f2b8c1e-5d4a-4b6f-9e7d-1a2b3c4d5e6f|LOGIN",
+      "plaintextJson": "{\"name\":\"GitHub\",\"secret\":{\"username\":\"octocat\",\"password\":\"hunter2-but-longer!\",\"url\":\"https://github.com\",\"notes\":\"\"}}",
+      "ivBase64": "yMnKy8zNzs/Q0dLT",
+      "ciphertextBase64": "kUz/LIbxYEpqEy9E9OBAqax/RPytImnjQjv7+PfwjH6Hcbtx8bLqPD3/vAUK1MK7J6lrukUIPdj8YXPuhXooVIKvfCsMnFfXVnkrpIWZndrqlcQ9MA4c9h532lTWlTIeZBrbVUlD4LvK8nxMoQVvPKDbsTCJLYK3th3ZLqDAaQxwGt1b89optg=="
+    },
+    "sharingPrivateKey": {
+      "aad": "kc:v2-sharing-key|cvectoruser00000000000001",
+      "publicKeySpkiBase64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE3chKudKrK4i3Wo3QJxAklcFjOAAukWoO5Iu6onQmXqP5UKy29vh6sBuifs4LmcHB3WXt9tdx1LkyocpTmMuZBQ==",
+      "pkcs8Base64": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg4719pIaREX1B4oSXcB/3yeiIxua+pW5bfaqRbVEYP5ehRANCAATdyEq50qsriLdajdAnECSVwWM4AC6Rag7ki7qidCZeo/lQrLb2+HqwG6J+zguZwcHdZe3213HUuTKhylOYy5kF",
+      "oldIvBase64": "2Nna29zd3t/g4eLj",
+      "oldCiphertextBase64": "bEWeBabUUAZZGeBz/QEmP94GTGAQT3Om2EFnM1tX8yKxXjdZTiMNpeXtoAtpDjL2kwaYFgb4ImH7dlyTBGXDm8bq36EbtdxdUHwut7WCJGsBUs4xU+386JTNzkVcULg9AJ2mpqXOUcOKWLjIdJRn3/4Ogtd4aYvwYlvXcMBdUR1LJgzo5EsmQdBtpZxwwpfd91BTMJRRlxqrgQ==",
+      "newIvBase64": "6Onq6+zt7u/w8fLz",
+      "newCiphertextBase64": "iR1FAr4G5yp5t3J0FSrCOEV5RJvoQu2heAejhZeuwr/oEdpOnsUB0re9Fn+2+QviUPw+sV5wEKbq6JgPRCer6T+YyxWNdDUJUAUG1/zO8LSQx1rzqvIRbd/k2OFAxZfJd9IINDal8bsHAUa8sieUMyz5SiACS1ZxjDp9QP/GvlJ9M1lfk7GNt/t0rxQDHVJ0/RJGmdO71Du9nw=="
+    }
   }
 }

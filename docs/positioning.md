@@ -88,8 +88,8 @@ independent audit, self-hosting and families, and doesn't build native apps. Rou
    from the [review pack](security-review.md).
 2. **Vault integrity against a malicious server**: per-item versions in the AAD and an
    authenticated list of a vault's items, so rollback, withholding and metadata changes are
-   detected (threat model, "Future work"). Alongside it, **vault-key rotation** and **signed
-   shares**, so a recipient can verify who sent an item.
+   detected (threat model, "Future work"). Alongside it, **signed shares**, so a recipient can
+   verify who sent an item.
 3. **Families**: shared vaults with owner, editor and viewer roles, then **emergency access** (a
    trusted contact can request access after a waiting period).
 4. **For operators**: an admin page for users and configuration health, and importers for
