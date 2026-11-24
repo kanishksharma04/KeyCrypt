@@ -44,9 +44,10 @@ The crypto core is kept small on purpose, so it can be read end to end. `pnpm ch
 (run in CI) counts code lines in `src/lib/crypto`: non-blank lines that aren't only a comment,
 without tests and without the EFF wordlist (data, checked by a test).
 
-**Budget: 1,785 code lines** (measured at 1,550 on 24 November 2026, plus about 15%). The number
-lives in `scripts/lib/crypto-budget.mjs`; raising it needs an ADR in [docs/adr](adr/) that explains
-what auditors gain from reading more. `pnpm check:budget --files` lists lines per file.
+**Budget: 1,950 code lines**. It started at 1,785 (measured at 1,550 on 24 November 2026, plus
+about 15%) and was raised by [ADR 0003](adr/0003-vault-integrity.md) for the vault manifest. The
+number lives in `scripts/lib/crypto-budget.mjs`; raising it needs an ADR in [docs/adr](adr/) that
+explains what auditors gain from reading more. `pnpm check:budget --files` lists lines per file.
 
 ## 2. Getting started
 
@@ -311,9 +312,10 @@ Accepted and documented in the threat model's
 - **Malicious JavaScript from the server** (or the build pipeline or a dependency) can read
   everything the next time a user unlocks. [Published build hashes](verifying-builds.md) narrow
   this but can't remove it.
-- **Rollback, withholding and metadata changes**: the AAD has no version and there is no
-  authenticated list of a vault's items, so a malicious server can serve an older ciphertext of
-  the same item, hide items, or change favourites, folders, Trash state and timestamps.
+- **Vault manifest limits** ([ADR 0003](adr/0003-vault-integrity.md); test vector `manifest`):
+  rolled-back, hidden and changed items are detected and shown, not prevented; trust on first use
+  for older vaults; whole-vault rollback only caught by a browser that saw a newer counter;
+  timestamps, shares and the activity log aren't covered; the extension doesn't check it.
 - **Shared items**: the server chooses which public key it returns for an email; only an
   out-of-band fingerprint comparison rules out substitution. Revoking can't take back what the
   recipient already saw.

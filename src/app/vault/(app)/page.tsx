@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { VaultList } from "@/features/vault/vault-list";
 import { OfflineSnapshot } from "@/features/vault/offline-snapshot";
+import { VaultIntegrity } from "@/features/vault/vault-integrity";
 import type { VaultItemRow, VaultItemType } from "@/types/vault";
 
 const VALID_TYPES: VaultItemType[] = [
@@ -69,6 +70,8 @@ export default async function VaultPage({
 
   return (
     <div className="mx-auto max-w-[1120px] px-4 py-6 sm:p-7">
+      {/* Warns if these rows differ from the vault manifest (docs/adr/0003-vault-integrity.md). */}
+      <VaultIntegrity scope="active" items={items} folders={folders.map((f) => f.id)} />
       <VaultList
         items={items}
         folders={folders}

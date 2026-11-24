@@ -13,6 +13,11 @@ const nextConfig: NextConfig = {
   // Self-contained server in .next/standalone (with only the node_modules it
   // needs) for the Docker image; see Dockerfile.
   output: "standalone",
+  // Every item or folder write carries the vault manifest (docs/adr/0003-vault-integrity.md),
+  // and key rotation sends every item, so server actions take more than the 1 MB default.
+  experimental: {
+    serverActions: { bodySizeLimit: "8mb" },
+  },
   // Silence workspace-root detection warning when parent lockfiles exist
   turbopack: {
     root: __dirname,

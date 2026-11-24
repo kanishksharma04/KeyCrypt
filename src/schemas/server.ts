@@ -51,13 +51,29 @@ export const tokenSchema = z.string().regex(/^[0-9a-f]{64}$/);
 
 // ─── Action inputs ───────────────────────────────────────────────────────────
 
+/**
+ * The next vault manifest (docs/adr/0003-vault-integrity.md), sent with every
+ * write: ciphertext only, applied if the stored counter is still `expectedCounter`.
+ * About 100 bytes per item, so a full vault (MAX_VAULT_ITEMS) stays under ~1 MB.
+ */
+export const manifestUpdateSchema = z.object({
+  ciphertext: base64({ min: 4, max: 1_500_000 }),
+  iv: ivSchema,
+  expectedCounter: z.number().int().min(0).max(2_000_000_000),
+});
+const withManifest = { manifest: manifestUpdateSchema.optional() };
+
+/** The first manifest of a vault that has none yet (trust on first use). */
+export const initManifestInput = manifestUpdateSchema;
+
 // Item names are encrypted with the secret (crypto v2); the server never receives them.
-export const createVaultItemInput = z.object({
+const newItemFields = z.object({
   id: idSchema,
   type: itemTypeSchema,
   ciphertext: ciphertextSchema,
   iv: ivSchema,
 });
+export const createVaultItemInput = newItemFields.extend(withManifest);
 
 /** A browser-generated folder id (UUID v4, bound into the name's AAD). */
 export const folderIdSchema = z
@@ -70,9 +86,10 @@ export const folderIdSchema = z
  */
 export const IMPORT_BATCH_MAX = 50;
 export const createVaultItemsBatchInput = z.object({
+  ...withManifest,
   items: z
     .array(
-      createVaultItemInput.extend({
+      newItemFields.extend({
         favorite: z.boolean(),
         folderId: folderIdSchema.nullable().optional(),
       })
@@ -96,14 +113,16 @@ export const folderInput = z.object({
   id: folderIdSchema,
   nameCiphertext: folderNameCiphertextSchema,
   nameIv: ivSchema,
+  ...withManifest,
 });
 
-export const folderIdInput = z.object({ id: folderIdSchema });
+export const folderIdInput = z.object({ id: folderIdSchema, ...withManifest });
 
 export const moveItemInput = z.object({
   itemId: idSchema,
   /** null moves the item out of any folder. */
   folderId: folderIdSchema.nullable(),
+  ...withManifest,
 });
 
 /** GET /api/ext/items query (browser extension). */
@@ -119,6 +138,7 @@ export const extCreateItemInput = z
     type: z.literal("LOGIN"),
     ciphertext: ciphertextSchema,
     iv: ivSchema,
+    ...withManifest,
   })
   .strict();
 
@@ -126,11 +146,19 @@ export const updateVaultItemInput = z.object({
   id: idSchema,
   ciphertext: ciphertextSchema,
   iv: ivSchema,
+  ...withManifest,
 });
 
 export const itemIdInput = z.object({ id: idSchema });
 
-export const toggleFavoriteInput = z.object({ id: idSchema, favorite: z.boolean() });
+/** Trash, restore or purge one item. */
+export const itemWriteInput = itemIdInput.extend(withManifest);
+
+export const toggleFavoriteInput = z.object({
+  id: idSchema,
+  favorite: z.boolean(),
+  ...withManifest,
+});
 
 /** A 256-bit vault key wrapped with AES-GCM: 32 bytes + 16-byte tag = 64 base64 chars. */
 export const wrappedVaultKeySchema = base64({ length: 64 });
@@ -231,6 +259,7 @@ export const MAX_VAULT_FOLDERS = 1_000;
  * recovery wraps and verifier. The current wrapped key is the client's proof.
  */
 export const rotateVaultKeyInput = z.object({
+  ...withManifest,
   currentWrappedVaultKey: wrappedVaultKeySchema,
   currentWrapIv: ivSchema,
   newWrappedVaultKey: wrappedVaultKeySchema,

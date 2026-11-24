@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { writeWithManifest } from "@/server/manifest";
 import { logAudit } from "@/lib/audit";
 import { ITEM_CAP_ERROR, wouldExceedItemCap } from "@/lib/item-cap";
 import { extCreateItemInput, extItemsQuery } from "@/schemas/server";
@@ -69,16 +70,20 @@ export async function POST(request: Request): Promise<Response> {
   if (await wouldExceedItemCap(userId, 1)) return json({ error: ITEM_CAP_ERROR }, 409);
 
   try {
-    await db.vaultItem.create({
-      data: {
-        id: data.id,
-        userId,
-        type: data.type,
-        name: null, // encrypted inside the ciphertext
-        ciphertext: data.ciphertext,
-        iv: data.iv,
-      },
-    });
+    // With the extension's next vault manifest, in one transaction (src/server/manifest.ts).
+    const written = await writeWithManifest(userId, data.manifest, (tx) =>
+      tx.vaultItem.create({
+        data: {
+          id: data.id,
+          userId,
+          type: data.type,
+          name: null, // encrypted inside the ciphertext
+          ciphertext: data.ciphertext,
+          iv: data.iv,
+        },
+      })
+    );
+    if (!written.ok) return json({ error: written.error }, 409);
   } catch (err) {
     // The id comes from the extension: never overwrite an existing item.
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {

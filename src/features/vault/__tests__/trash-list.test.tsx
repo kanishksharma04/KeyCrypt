@@ -7,12 +7,26 @@ import { VaultUserProvider } from "@/providers/vault-user-provider";
 import { sealItem } from "../item-payload";
 import { TrashList, type TrashedItemRow } from "../trash-list";
 
-type ItemAction = (id: string) => Promise<{ error?: string }>;
+type ItemAction = (id: string, manifest?: unknown) => Promise<{ error?: string }>;
 const restoreVaultItemAction = vi.fn<ItemAction>(async () => ({}));
 const purgeVaultItemAction = vi.fn<ItemAction>(async () => ({}));
+// Writes send the vault manifest (vault-writes.ts): a vault without one yet.
+vi.mock("@/server/vault-actions", () => ({
+  getVaultManifestAction: async () => ({ ciphertext: null, iv: null, counter: 0 }),
+  getVaultStateAction: async () => ({ items: [], folders: [] }),
+  initVaultManifestAction: async () => ({}),
+}));
+vi.mock("@/server/folder-actions", () => ({
+  createFolderAction: vi.fn(),
+  deleteFolderAction: vi.fn(),
+  moveItemToFolderAction: vi.fn(),
+  getFoldersAction: vi.fn(),
+  renameFolderAction: vi.fn(),
+}));
+
 vi.mock("@/server/vault-item-actions", () => ({
-  restoreVaultItemAction: (id: string) => restoreVaultItemAction(id),
-  purgeVaultItemAction: (id: string) => purgeVaultItemAction(id),
+  restoreVaultItemAction: (id: string, manifest: unknown) => restoreVaultItemAction(id, manifest),
+  purgeVaultItemAction: (id: string, manifest: unknown) => purgeVaultItemAction(id, manifest),
 }));
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -77,7 +91,7 @@ describe("TrashList", () => {
   it("restores an item", async () => {
     renderTrash([row]);
     await userEvent.click(await screen.findByRole("button", { name: "Restore Old forum" }));
-    await waitFor(() => expect(restoreVaultItemAction).toHaveBeenCalledWith(ID));
+    await waitFor(() => expect(restoreVaultItemAction).toHaveBeenCalledWith(ID, expect.anything()));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(purgeVaultItemAction).not.toHaveBeenCalled();
   });
@@ -93,6 +107,6 @@ describe("TrashList", () => {
       .find((b) => b.closest("[role='dialog']"));
     expect(confirm).toBeDefined();
     if (confirm) await userEvent.click(confirm);
-    await waitFor(() => expect(purgeVaultItemAction).toHaveBeenCalledWith(ID));
+    await waitFor(() => expect(purgeVaultItemAction).toHaveBeenCalledWith(ID, expect.anything()));
   });
 });

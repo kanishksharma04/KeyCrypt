@@ -132,3 +132,13 @@ export {
   parseSshPublicKey,
   SshKeyFormatError,
 } from "./ssh";
+
+export {
+  itemHash,
+  manifestAad,
+  encodeManifest,
+  sealManifest,
+  openManifest,
+  ManifestError,
+} from "./manifest";
+export type { ManifestEntry, VaultManifest } from "./manifest";

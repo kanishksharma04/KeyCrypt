@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { TRASH_RETENTION_DAYS } from "@/lib/trash-retention";
 import { getTrashedItemsAction } from "@/server/vault-item-actions";
 import { TrashList } from "@/features/vault/trash-list";
+import { VaultIntegrity } from "@/features/vault/vault-integrity";
 
 export const metadata: Metadata = { title: "Trash" };
 
@@ -17,6 +18,7 @@ export default async function TrashPage() {
         heading="Trash"
         subheading={`Deleted items stay here for ${TRASH_RETENTION_DAYS} days. Restore them, or delete them forever.`}
       />
+      <VaultIntegrity scope="trash" items={items} />
       <TrashList items={items} />
     </div>
   );

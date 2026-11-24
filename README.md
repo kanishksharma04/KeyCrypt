@@ -29,7 +29,7 @@ The full [threat model](docs/threat-model.md) covers assets, attackers, trust bo
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Ciphertext of each item's name and contents (AES-256-GCM)                                                                                                                                                                                         | Master password                                                   |
 | Random IV per item                                                                                                                                                                                                                                | Vault key                                                         |
-| Salt, wrapped vault key (master password + recovery key + optional passkeys), verifier; when the recovery key was created and confirmed saved                                                                                                     | Item names and contents (usernames, passwords, URLs, notes, keys) |
+| Salt, wrapped vault key (master password + recovery key + optional passkeys), verifier; when the recovery key was created and confirmed saved; the encrypted vault manifest and its counter                                                       | Item names and contents (usernames, passwords, URLs, notes, keys) |
 | Argon2id hash of the account password; two-factor secret (encrypted with a server key) and backup-code hashes; passkey public keys                                                                                                                | Recovery key                                                      |
 | **Plain-text metadata:** item types (including whether an item is an SSH key, card or identity), favourite flags, created/updated times, when an item was moved to Trash (`deletedAt`), which folder each item is in (folder names are encrypted) |                                                                   |
 | **Audit log:** account events with timestamps, IP address and browser, item type on create, export format; kept 180 days                                                                                                                          |                                                                   |
@@ -88,6 +88,7 @@ The vault key exists only in this page's memory. It is never written to disk or 
 - Auto-lock after 15 minutes of inactivity or 5 minutes in a hidden tab (also checked on wake from sleep)
 - Master password change re-wraps the vault key in the browser; items are not re-encrypted
 - Vault-key rotation (Settings): a new random vault key, every item, folder name and the sharing key re-encrypted under it in the browser, a new recovery key, passkey-unlock wraps removed
+- Vault manifest: an encrypted record of every item's ciphertext hash, folder, favourite and Trash state, sent with every write and checked on every load, so a server that hides, rolls back or changes items is reported ([ADR 0003](docs/adr/0003-vault-integrity.md))
 
 ### Vault UX
 
@@ -530,16 +531,13 @@ KeyCrypt is the verifiable, readable password manager for self-hosters and famil
 [docs/positioning.md](docs/positioning.md#roadmap)):
 
 1. **An independent security review**, starting from the [review pack](docs/security-review.md).
-2. **Vault integrity against a malicious server**: per-item versions and an authenticated item
-   list, so rollback, withholding and metadata changes are detected (threat model, "Future
-   work").
-3. **Families**: shared vaults with roles, then emergency access (a trusted contact can request
+2. **Families**: shared vaults with roles, then emergency access (a trusted contact can request
    access after a waiting period you set).
-4. **For operators**: an admin page, and Bitwarden and KeePass importers.
-5. **Mobile web**: a vault that works well on phones, as a web app and PWA.
-6. **File attachments**: encrypted files attached to items. It needs blob storage, streaming
+3. **For operators**: an admin page, and Bitwarden and KeePass importers.
+4. **Mobile web**: a vault that works well on phones, as a web app and PWA.
+5. **File attachments**: encrypted files attached to items. It needs blob storage, streaming
    encryption in the browser and per-user quotas.
-7. **More maintainers.**
+6. **More maintainers.**
 
 Not planned: native mobile apps and mobile autofill.
 

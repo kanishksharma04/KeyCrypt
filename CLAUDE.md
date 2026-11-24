@@ -107,6 +107,13 @@ and decryption happens in the browser.
   `VaultMeta` (`verificationBlob` + `verificationIv`) alongside the salt. Unlock decrypts
   it client-side to check the master password (`src/lib/crypto/verification.ts`);
   nothing is compared on the server.
+- **Vault manifest** (`docs/adr/0003-vault-integrity.md`): every item's ciphertext hash, type,
+  folder, favourite and Trash time plus the folder ids, AES-GCM under the vault key with AAD
+  `kc:v2-manifest|userId|counter` (`src/lib/crypto/manifest.ts`), in `VaultMeta.manifest*`. Every
+  item/folder write goes through `src/features/vault/vault-writes.ts` (browser) and
+  `writeWithManifest` (`src/server/manifest.ts`, Serializable, counter check → `VAULT_CHANGED_ERROR`,
+  one retry); the extension sends it too. The vault and Trash pages check their rows
+  (`VaultIntegrity`); trust on first use for vaults without one.
 - Item types (`VaultItemType`): LOGIN, SECURE_NOTE, API_KEY, WIFI_PASSWORD, OTP_SECRET, SSH_KEY,
   PAYMENT_CARD, IDENTITY. SSH fingerprints are computed in the browser (`sshKeyFingerprint`,
   `src/lib/crypto/ssh.ts`, also on import); a card's brand comes from its number

@@ -16,7 +16,8 @@ import {
 import { EmptyState } from "@/components/shared/empty-state";
 import { relativeTime } from "@/lib/relative-time";
 import { daysUntilPurge, TRASH_RETENTION_DAYS } from "@/lib/trash-retention";
-import { purgeVaultItemAction, restoreVaultItemAction } from "@/server/vault-item-actions";
+import { useVaultUserId } from "@/providers/vault-user-provider";
+import { purgeItem, restoreItem } from "./vault-writes";
 import type { VaultItemRow } from "@/types/vault";
 import { useDecryptedItems } from "./use-decrypted-items";
 import { TYPE_META } from "./vault-item-types";
@@ -28,6 +29,7 @@ export type TrashedItemRow = VaultItemRow & { deletedAt: string };
  * forever". The server purges anything trashed more than TRASH_RETENTION_DAYS ago.
  */
 export function TrashList({ items, now }: { items: TrashedItemRow[]; now?: number }) {
+  const userId = useVaultUserId();
   const router = useRouter();
   const { decrypted, loading } = useDecryptedItems(items);
   const deletedAt = useMemo(() => new Map(items.map((i) => [i.id, i.deletedAt])), [items]);
@@ -103,7 +105,7 @@ export function TrashList({ items, now }: { items: TrashedItemRow[]; now?: numbe
                   size="sm"
                   disabled={busy}
                   onClick={() =>
-                    run(item.id, () => restoreVaultItemAction(item.id), `Restored ${item.name}`)
+                    run(item.id, () => restoreItem(userId, item.id), `Restored ${item.name}`)
                   }
                   aria-label={`Restore ${item.name}`}
                 >
@@ -148,7 +150,7 @@ export function TrashList({ items, now }: { items: TrashedItemRow[]; now?: numbe
               onClick={() => {
                 if (!purgeTarget) return;
                 const { id, name } = purgeTarget;
-                run(id, () => purgeVaultItemAction(id), `${name} deleted forever`);
+                run(id, () => purgeItem(userId, id), `${name} deleted forever`);
               }}
             >
               {isPending && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}

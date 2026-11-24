@@ -11,6 +11,7 @@ import {
   DEFAULT_ARGON2ID_PARAMS,
   folderAad,
   itemAad,
+  manifestAad,
   PBKDF2_ITERATIONS,
   RECOVERY_KEY_BYTES,
   SALT_LENGTH,
@@ -54,18 +55,22 @@ describe("docs/threat-model.md matches the code", () => {
     expect(doc).toContain("`kc:v2-folder|<userId>|<folderId>`");
   });
 
-  it("lists rollback, withheld items and metadata changes as not covered while the AAD has no version", () => {
-    // The item AAD has no version field. If one is added, revisit "Attacks not covered".
+  it("describes the vault manifest, and what it leaves uncovered", () => {
+    // The manifest pins each item's exact ciphertext (ADR 0003); the item AAD stays v2.
     expect(itemAad({ userId: "U", itemId: "I", type: "T" }).split("|")).toHaveLength(4);
+    expect(manifestAad("U", 3)).toBe("kc:v2-manifest|U|3");
+    expect(doc).toContain("### Vault integrity (manifest)");
+    expect(doc).toContain("`kc:v2-manifest|<userId>|<counter>`");
     const notCovered = doc.slice(
       doc.indexOf("## Attacks not covered"),
       doc.indexOf("\n## ", doc.indexOf("## Attacks not covered") + 1)
     );
-    expect(notCovered).toContain("**Rolling an item back to an older version.**");
-    expect(notCovered).toContain("**Withholding or deleting items.**");
-    expect(notCovered).toContain("**Changing plain-text metadata.**");
+    expect(notCovered).toContain(
+      "**Rollback, withholding and metadata changes, outside what the vault manifest covers.**"
+    );
+    expect(notCovered).toContain("trust on first use");
+    expect(doc).not.toContain("**Vault integrity against a malicious server.** The planned fix");
     expect(doc).toMatch(/\| Swapping or replaying ciphertext between rows +\| Between rows only:/);
-    expect(doc).toContain("## Future work");
   });
 });
 

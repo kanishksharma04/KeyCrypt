@@ -10,10 +10,14 @@ import {
   INVALID_INPUT,
   createVaultItemInput,
   createVaultItemsBatchInput,
-  itemIdInput,
+  itemWriteInput,
   toggleFavoriteInput,
   updateVaultItemInput,
 } from "@/schemas/server";
+import { WriteError, writeWithManifest, type ManifestUpdate } from "@/server/manifest";
+
+// Every write takes the browser's next vault manifest (src/server/manifest.ts,
+// docs/adr/0003-vault-integrity.md) and stores it in the same transaction.
 
 /** Items not in Trash. Trashed items show only in the Trash view. */
 const NOT_TRASHED = { deletedAt: null };
@@ -58,6 +62,7 @@ export async function createVaultItemAction(input: {
   /** AES-GCM of { name, secret }, bound to (user, id, type). */
   ciphertext: string;
   iv: string;
+  manifest?: ManifestUpdate;
 }): Promise<{ id: string } | { error: string }> {
   const parsed = createVaultItemInput.safeParse(input);
   if (!parsed.success) return { error: INVALID_INPUT };
@@ -70,17 +75,21 @@ export async function createVaultItemAction(input: {
 
   let item: { id: string };
   try {
-    item = await db.vaultItem.create({
-      data: {
-        id: data.id,
-        userId: session.user.id,
-        type: data.type,
-        name: null, // encrypted inside the ciphertext
-        ciphertext: data.ciphertext,
-        iv: data.iv,
-      },
-      select: { id: true },
-    });
+    const written = await writeWithManifest(session.user.id, data.manifest, (tx) =>
+      tx.vaultItem.create({
+        data: {
+          id: data.id,
+          userId: session.user.id,
+          type: data.type,
+          name: null, // encrypted inside the ciphertext
+          ciphertext: data.ciphertext,
+          iv: data.iv,
+        },
+        select: { id: true },
+      })
+    );
+    if (!written.ok) return { error: written.error };
+    item = written.value;
   } catch (err) {
     // The id is chosen by the client: refuse to reuse one that already exists
     // (whoever owns it), never overwrite.
@@ -111,10 +120,11 @@ export async function createVaultItemsBatchAction(input: {
     favorite: boolean;
     folderId?: string | null;
   }>;
+  manifest?: ManifestUpdate;
 }): Promise<{ count: number } | { error: string }> {
   const parsed = createVaultItemsBatchInput.safeParse(input);
   if (!parsed.success) return { error: INVALID_INPUT };
-  const { items } = parsed.data;
+  const { items, manifest } = parsed.data;
 
   const session = await auth();
   if (!session) return { error: "Not authenticated" };
@@ -131,18 +141,22 @@ export async function createVaultItemsBatchAction(input: {
 
   let count: number;
   try {
-    ({ count } = await db.vaultItem.createMany({
-      data: items.map((item) => ({
-        id: item.id,
-        userId,
-        type: item.type,
-        name: null, // encrypted inside the ciphertext
-        ciphertext: item.ciphertext,
-        iv: item.iv,
-        favorite: item.favorite,
-        folderId: item.folderId ?? null,
-      })),
-    }));
+    const written = await writeWithManifest(userId, manifest, (tx) =>
+      tx.vaultItem.createMany({
+        data: items.map((item) => ({
+          id: item.id,
+          userId,
+          type: item.type,
+          name: null, // encrypted inside the ciphertext
+          ciphertext: item.ciphertext,
+          iv: item.iv,
+          favorite: item.favorite,
+          folderId: item.folderId ?? null,
+        })),
+      })
+    );
+    if (!written.ok) return { error: written.error };
+    ({ count } = written.value);
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       return { error: "An item with this id already exists." };
@@ -165,6 +179,7 @@ export async function updateVaultItemAction(input: {
   /** AES-GCM of { name, secret }, bound to (user, id, type). */
   ciphertext: string;
   iv: string;
+  manifest?: ManifestUpdate;
 }): Promise<{ error?: string }> {
   const parsed = updateVaultItemInput.safeParse(input);
   if (!parsed.success) return { error: INVALID_INPUT };
@@ -173,36 +188,43 @@ export async function updateVaultItemAction(input: {
   const session = await auth();
   if (!session) return { error: "Not authenticated" };
 
-  // userId in WHERE prevents IDOR — only the owner can update their items.
-  // Items in Trash can't be edited; restore them first.
-  const result = await db.vaultItem.updateMany({
-    where: { id: data.id, userId: session.user.id, ...NOT_TRASHED },
-    // The name is re-encrypted with the secret; clear any older plain-text name.
-    data: { name: null, ciphertext: data.ciphertext, iv: data.iv },
+  const written = await writeWithManifest(session.user.id, data.manifest, async (tx) => {
+    // userId in WHERE prevents IDOR — only the owner can update their items.
+    // Items in Trash can't be edited; restore them first.
+    const result = await tx.vaultItem.updateMany({
+      where: { id: data.id, userId: session.user.id, ...NOT_TRASHED },
+      // The name is re-encrypted with the secret; clear any older plain-text name.
+      data: { name: null, ciphertext: data.ciphertext, iv: data.iv },
+    });
+    if (result.count === 0) throw new WriteError("Item not found");
   });
-
-  if (result.count === 0) return { error: "Item not found" };
+  if (!written.ok) return { error: written.error };
 
   revalidatePath("/vault");
   return {};
 }
 
 /** Moves an item to Trash. It can be restored for TRASH_RETENTION_DAYS. */
-export async function trashVaultItemAction(rawId: string): Promise<{ error?: string }> {
-  const parsed = itemIdInput.safeParse({ id: rawId });
+export async function trashVaultItemAction(
+  rawId: string,
+  manifest?: ManifestUpdate
+): Promise<{ error?: string }> {
+  const parsed = itemWriteInput.safeParse({ id: rawId, manifest });
   if (!parsed.success) return { error: INVALID_INPUT };
   const { id } = parsed.data;
 
   const session = await auth();
   if (!session) return { error: "Not authenticated" };
 
-  // userId in WHERE prevents IDOR
-  const result = await db.vaultItem.updateMany({
-    where: { id, userId: session.user.id, ...NOT_TRASHED },
-    data: { deletedAt: new Date() },
+  const written = await writeWithManifest(session.user.id, parsed.data.manifest, async (tx) => {
+    // userId in WHERE prevents IDOR
+    const result = await tx.vaultItem.updateMany({
+      where: { id, userId: session.user.id, ...NOT_TRASHED },
+      data: { deletedAt: new Date() },
+    });
+    if (result.count === 0) throw new WriteError("Item not found");
   });
-
-  if (result.count === 0) return { error: "Item not found" };
+  if (!written.ok) return { error: written.error };
 
   await logAudit(session.user.id, "vault.item.trash");
 
@@ -211,21 +233,26 @@ export async function trashVaultItemAction(rawId: string): Promise<{ error?: str
 }
 
 /** Moves an item out of Trash, back into the vault. */
-export async function restoreVaultItemAction(rawId: string): Promise<{ error?: string }> {
-  const parsed = itemIdInput.safeParse({ id: rawId });
+export async function restoreVaultItemAction(
+  rawId: string,
+  manifest?: ManifestUpdate
+): Promise<{ error?: string }> {
+  const parsed = itemWriteInput.safeParse({ id: rawId, manifest });
   if (!parsed.success) return { error: INVALID_INPUT };
   const { id } = parsed.data;
 
   const session = await auth();
   if (!session) return { error: "Not authenticated" };
 
-  // userId in WHERE prevents IDOR
-  const result = await db.vaultItem.updateMany({
-    where: { id, userId: session.user.id, deletedAt: { not: null } },
-    data: { deletedAt: null },
+  const written = await writeWithManifest(session.user.id, parsed.data.manifest, async (tx) => {
+    // userId in WHERE prevents IDOR
+    const result = await tx.vaultItem.updateMany({
+      where: { id, userId: session.user.id, deletedAt: { not: null } },
+      data: { deletedAt: null },
+    });
+    if (result.count === 0) throw new WriteError("Item not found");
   });
-
-  if (result.count === 0) return { error: "Item not found" };
+  if (!written.ok) return { error: written.error };
 
   await logAudit(session.user.id, "vault.item.restore");
 
@@ -234,20 +261,25 @@ export async function restoreVaultItemAction(rawId: string): Promise<{ error?: s
 }
 
 /** "Delete forever": permanently deletes an item that is in Trash. */
-export async function purgeVaultItemAction(rawId: string): Promise<{ error?: string }> {
-  const parsed = itemIdInput.safeParse({ id: rawId });
+export async function purgeVaultItemAction(
+  rawId: string,
+  manifest?: ManifestUpdate
+): Promise<{ error?: string }> {
+  const parsed = itemWriteInput.safeParse({ id: rawId, manifest });
   if (!parsed.success) return { error: INVALID_INPUT };
   const { id } = parsed.data;
 
   const session = await auth();
   if (!session) return { error: "Not authenticated" };
 
-  // userId in WHERE prevents IDOR. Only items already in Trash.
-  const result = await db.vaultItem.deleteMany({
-    where: { id, userId: session.user.id, deletedAt: { not: null } },
+  const written = await writeWithManifest(session.user.id, parsed.data.manifest, async (tx) => {
+    // userId in WHERE prevents IDOR. Only items already in Trash.
+    const result = await tx.vaultItem.deleteMany({
+      where: { id, userId: session.user.id, deletedAt: { not: null } },
+    });
+    if (result.count === 0) throw new WriteError("Item not found");
   });
-
-  if (result.count === 0) return { error: "Item not found" };
+  if (!written.ok) return { error: written.error };
 
   await logAudit(session.user.id, "vault.item.purge", { count: 1 });
 
@@ -301,9 +333,10 @@ export async function getTrashedItemsAction(): Promise<
 
 export async function toggleFavoriteAction(
   rawId: string,
-  rawFavorite: boolean
+  rawFavorite: boolean,
+  manifest?: ManifestUpdate
 ): Promise<{ error?: string }> {
-  const parsed = toggleFavoriteInput.safeParse({ id: rawId, favorite: rawFavorite });
+  const parsed = toggleFavoriteInput.safeParse({ id: rawId, favorite: rawFavorite, manifest });
   if (!parsed.success) return { error: INVALID_INPUT };
   const { id, favorite } = parsed.data;
 
@@ -314,11 +347,13 @@ export async function toggleFavoriteAction(
   // updated in a year). Prisma's @updatedAt is applied by the client on every
   // update, so a single SQL UPDATE changes only `favorite`, atomically.
   // userId in WHERE prevents IDOR.
-  const count = await db.$executeRaw`
-    UPDATE "VaultItem" SET "favorite" = ${favorite}
-    WHERE "id" = ${id} AND "userId" = ${session.user.id} AND "deletedAt" IS NULL`;
-
-  if (count === 0) return { error: "Item not found" };
+  const written = await writeWithManifest(session.user.id, parsed.data.manifest, async (tx) => {
+    const count = await tx.$executeRaw`
+      UPDATE "VaultItem" SET "favorite" = ${favorite}
+      WHERE "id" = ${id} AND "userId" = ${session.user.id} AND "deletedAt" IS NULL`;
+    if (count === 0) throw new WriteError("Item not found");
+  });
+  if (!written.ok) return { error: written.error };
 
   revalidatePath("/vault");
   return {};

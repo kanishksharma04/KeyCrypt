@@ -4,12 +4,7 @@ import { useState, useTransition } from "react";
 import { Check, FolderPlus, Loader2, Pencil, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { generateItemId, getVaultKey } from "@/lib/crypto";
-import {
-  createFolderAction,
-  deleteFolderAction,
-  moveItemToFolderAction,
-  renameFolderAction,
-} from "@/server/folder-actions";
+import { renameFolderAction } from "@/server/folder-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -20,6 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useVaultUserId } from "@/providers/vault-user-provider";
+import { createFolder, deleteFolder, moveItemToFolder } from "./vault-writes";
 import type { DecryptedFolder } from "@/types/vault";
 import { sealFolderName } from "./folder-payload";
 
@@ -71,7 +67,7 @@ function FolderRowEditor({ folder }: { folder: DecryptedFolder }) {
 
   function remove() {
     startTransition(async () => {
-      const result = await deleteFolderAction(folder.id);
+      const result = await deleteFolder(userId, folder.id);
       if (result.error) return void toast.error(result.error);
       toast.success("Folder deleted; its items are now unfiled");
     });
@@ -164,7 +160,7 @@ export function ManageFoldersDialog({
       try {
         // The id exists before encryption so it can be bound into the AAD.
         const id = generateItemId();
-        const result = await createFolderAction({ id, ...(await sealedName(id, name, userId)) });
+        const result = await createFolder(userId, { id, ...(await sealedName(id, name, userId)) });
         if ("error" in result) return void toast.error(result.error);
         setName("");
         toast.success("Folder created");
@@ -243,12 +239,13 @@ function MoveItemForm({
   folders: DecryptedFolder[];
   onDone: () => void;
 }) {
+  const userId = useVaultUserId();
   const [target, setTarget] = useState(item.folderId ?? "");
   const [isPending, startTransition] = useTransition();
 
   function move() {
     startTransition(async () => {
-      const result = await moveItemToFolderAction({ itemId: item.id, folderId: target || null });
+      const result = await moveItemToFolder(userId, item.id, target || null);
       if (result.error) return void toast.error(result.error);
       toast.success(target ? "Item moved" : "Item removed from its folder");
       onDone();

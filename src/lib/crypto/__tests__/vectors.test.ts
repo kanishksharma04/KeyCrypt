@@ -15,6 +15,9 @@ import {
   parseKdfConfig,
   parseRecoveryKey,
   rewrapSharingPrivateKey,
+  itemHash,
+  manifestAad,
+  openManifest,
   shareSignatureMessage,
   unwrapSigningPrivateKey,
   verifyShareSignature,
@@ -179,6 +182,40 @@ describe("the app's implementation matches the vectors", () => {
     expect(
       await sharingKeyFingerprint(sh.recipientPublicKeySpkiBase64, v.signerPublicKeySpkiBase64)
     ).toBe(v.fingerprintBothKeys);
+  });
+
+  it("vault manifest: item hash, AAD, and the stored manifest opens to the expected entries", async () => {
+    const v = V.manifest;
+    expect(await itemHash({ iv: V.item.ivBase64, ciphertext: V.item.ciphertextBase64 })).toBe(
+      v.itemHashBase64
+    );
+    expect(manifestAad(V.userId, v.counter)).toBe(v.aad);
+    const opened = await openManifest(
+      await vaultKey(),
+      { ciphertext: v.ciphertextBase64, iv: v.ivBase64, counter: v.counter },
+      V.userId
+    );
+    expect(opened).toEqual({
+      counter: v.counter,
+      items: [
+        {
+          id: V.item.id,
+          type: V.item.type,
+          hash: v.itemHashBase64,
+          folderId: V.folder.id,
+          favorite: true,
+          deletedAt: null,
+        },
+      ],
+      folders: [V.folder.id],
+    });
+    await expect(
+      openManifest(
+        await vaultKey(),
+        { ciphertext: v.ciphertextBase64, iv: v.ivBase64, counter: v.counter + 1 },
+        V.userId
+      )
+    ).rejects.toThrow();
   });
 
   it("folder: AAD string and AES-256-GCM of { name }", async () => {

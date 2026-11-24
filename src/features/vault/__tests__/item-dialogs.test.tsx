@@ -28,6 +28,20 @@ const SSH_PUBLIC_KEY =
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const createVaultItemAction = vi.fn();
+// Writes send the vault manifest (vault-writes.ts): a vault without one yet.
+vi.mock("@/server/vault-actions", () => ({
+  getVaultManifestAction: async () => ({ ciphertext: null, iv: null, counter: 0 }),
+  getVaultStateAction: async () => ({ items: [], folders: [] }),
+  initVaultManifestAction: async () => ({}),
+}));
+vi.mock("@/server/folder-actions", () => ({
+  createFolderAction: vi.fn(),
+  deleteFolderAction: vi.fn(),
+  moveItemToFolderAction: vi.fn(),
+  getFoldersAction: vi.fn(),
+  renameFolderAction: vi.fn(),
+}));
+
 vi.mock("@/server/vault-item-actions", () => ({
   createVaultItemAction: (...args: unknown[]) => createVaultItemAction(...args),
   updateVaultItemAction: vi.fn(),
@@ -349,8 +363,14 @@ describe.each(CASES)(
       await vi.waitFor(() => expect(createVaultItemAction).toHaveBeenCalledTimes(1));
       const [args] = createVaultItemAction.mock.calls[0] as [Record<string, unknown>];
 
-      // Exactly these fields reach the server: the name is encrypted too.
-      expect(Object.keys(args).sort()).toEqual(["ciphertext", "id", "iv", "type"]);
+      // Exactly these fields reach the server: the name is encrypted too, and the
+      // vault manifest (docs/adr/0003-vault-integrity.md) is ciphertext as well.
+      expect(Object.keys(args).sort()).toEqual(["ciphertext", "id", "iv", "manifest", "type"]);
+      expect(Object.keys(args.manifest as object).sort()).toEqual([
+        "ciphertext",
+        "expectedCounter",
+        "iv",
+      ]);
       expect(args).toMatchObject({ type });
       // The id is generated in the browser, before encryption.
       expect(args.id).toMatch(UUID_V4);

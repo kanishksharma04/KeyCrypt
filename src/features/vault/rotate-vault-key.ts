@@ -12,12 +12,21 @@ import {
   VaultKeyUnwrapError,
   verifyVaultKey,
   wrapVaultKey,
+  itemHash,
+  openManifest,
+  sealManifest,
+  type VaultManifest,
 } from "@/lib/crypto";
 import { VAULT_CHANGED_ERROR } from "@/lib/action-errors";
 import { getFoldersAction } from "@/server/folder-actions";
 import { getAllItemsForReEncryptionAction } from "@/server/settings-actions";
 import { getSharingKeyPairAction } from "@/server/sharing-actions";
-import { getVaultMetaAction, rotateVaultKeyAction } from "@/server/vault-actions";
+import {
+  getVaultManifestAction,
+  getVaultMetaAction,
+  rotateVaultKeyAction,
+} from "@/server/vault-actions";
+import { rememberManifest } from "./vault-manifest";
 import { openFolderName, sealFolderName } from "./folder-payload";
 import { openItem, sealItem } from "./item-payload";
 
@@ -136,6 +145,36 @@ async function attemptRotation(masterPassword: string, userId: string): Promise<
   const vaultKey = await unwrapVaultKey(wrapped, kek); // non-extractable copy for memory
   const newVerifier = await createVerificationBlob(vaultKey);
 
+  // The vault manifest, re-sealed under the new key with the new ciphertext
+  // hashes. Built from the manifest the old key verifies, not from what the
+  // server lists, so anything it withheld or changed stays visible.
+  let manifest: { ciphertext: string; iv: string; expectedCounter: number } | undefined;
+  let nextManifest: VaultManifest | undefined;
+  const stored = await getVaultManifestAction();
+  if (!("error" in stored) && stored.ciphertext && stored.iv) {
+    try {
+      const old = await openManifest(
+        oldKey,
+        { ciphertext: stored.ciphertext, iv: stored.iv, counter: stored.counter },
+        userId
+      );
+      const hashes = new Map(
+        await Promise.all(items.map(async (i) => [i.id, await itemHash(i)] as const))
+      );
+      nextManifest = {
+        counter: old.counter + 1,
+        items: old.items.map((e) => ({ ...e, hash: hashes.get(e.id) ?? e.hash })),
+        folders: old.folders,
+      };
+      manifest = {
+        ...(await sealManifest(newKey, nextManifest, userId)),
+        expectedCounter: old.counter,
+      };
+    } catch {
+      // A manifest the old key doesn't open: leave it; the vault check reports it.
+    }
+  }
+
   const result = await rotateVaultKeyAction({
     currentWrappedVaultKey: current.wrappedKey,
     currentWrapIv: current.iv,
@@ -148,7 +187,9 @@ async function attemptRotation(masterPassword: string, userId: string): Promise<
     items,
     folders: sealedFolders,
     sharingKey,
+    manifest,
   });
   if (result.error) return { ok: false, error: result.error };
+  if (nextManifest) rememberManifest(userId, nextManifest);
   return { ok: true, vaultKey, recoveryKeyText: recoveryKey.text };
 }

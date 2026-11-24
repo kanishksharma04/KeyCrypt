@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { secureNoteSchema, type SecureNoteInput } from "@/schemas/vault";
-import { createVaultItemAction, updateVaultItemAction } from "@/server/vault-item-actions";
+import { createItem, updateItem } from "./vault-writes";
 import { getVaultKey, generateItemId } from "@/lib/crypto";
 import { sealItem } from "./item-payload";
 import { useVaultUserId } from "@/providers/vault-user-provider";
@@ -64,20 +64,16 @@ function SecureNoteForm({
         );
 
         if (mode === "create") {
-          const result = await createVaultItemAction({
-            id,
-            type: "SECURE_NOTE",
-            ciphertext,
-            iv,
-          });
+          const result = await createItem(userId, { id, type: "SECURE_NOTE", ciphertext, iv });
           if ("error" in result) {
             setServerError(result.error);
             return;
           }
         } else {
           if (!itemId) return;
-          const result = await updateVaultItemAction({
+          const result = await updateItem(userId, {
             id: itemId,
+            type: "SECURE_NOTE",
             ciphertext,
             iv,
           });

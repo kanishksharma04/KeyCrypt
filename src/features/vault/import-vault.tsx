@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { FileUp, Loader2, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { ExportDecryptionError, getVaultKey } from "@/lib/crypto";
-import { createVaultItemsBatchAction } from "@/server/vault-item-actions";
-import { createFolderAction, getFoldersAction } from "@/server/folder-actions";
+import { getFoldersAction } from "@/server/folder-actions";
+import { createFolder, saveItemsBatch } from "./vault-writes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useVaultUserId } from "@/providers/vault-user-provider";
@@ -114,12 +114,12 @@ export function ImportVault() {
         setProgress("Preparing folders…");
         const folderIds = await resolveImportFolders(preview.items, key, userId, {
           getFolders: getFoldersAction,
-          createFolder: createFolderAction,
+          createFolder: (folder) => createFolder(userId, folder),
         });
         const batches = await sealImportBatches(preview.items, key, userId, folderIds);
         for (const items of batches) {
           setProgress(`Importing… ${done} of ${total}`);
-          const result = await createVaultItemsBatchAction({ items });
+          const result = await saveItemsBatch(userId, items);
           if ("error" in result) throw new Error(result.error);
           done += result.count;
         }

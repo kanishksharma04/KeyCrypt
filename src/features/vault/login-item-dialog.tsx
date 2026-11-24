@@ -8,7 +8,7 @@ import { PasswordGeneratorPopover } from "./password-generator";
 import { PasswordStrengthMeter } from "./password-strength-meter";
 import { toast } from "sonner";
 import { loginItemSchema, type LoginItemInput } from "@/schemas/vault";
-import { createVaultItemAction, updateVaultItemAction } from "@/server/vault-item-actions";
+import { createItem, updateItem } from "./vault-writes";
 import { getVaultKey, generateItemId, parseTotpInput, totpParamsToUri } from "@/lib/crypto";
 import { sealItem } from "./item-payload";
 import { useVaultUserId } from "@/providers/vault-user-provider";
@@ -111,23 +111,14 @@ function LoginItemForm({
         );
 
         if (mode === "create") {
-          const result = await createVaultItemAction({
-            id,
-            type: "LOGIN",
-            ciphertext,
-            iv,
-          });
+          const result = await createItem(userId, { id, type: "LOGIN", ciphertext, iv });
           if ("error" in result) {
             setServerError(result.error);
             return;
           }
         } else {
           if (!itemId) return;
-          const result = await updateVaultItemAction({
-            id: itemId,
-            ciphertext,
-            iv,
-          });
+          const result = await updateItem(userId, { id: itemId, type: "LOGIN", ciphertext, iv });
           if (result.error) {
             setServerError(result.error);
             return;

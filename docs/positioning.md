@@ -86,17 +86,14 @@ independent audit, self-hosting and families, and doesn't build native apps. Rou
 
 1. **An independent security review** of the cryptography, server actions and extension, starting
    from the [review pack](security-review.md).
-2. **Vault integrity against a malicious server**: per-item versions in the AAD and an
-   authenticated list of a vault's items, so rollback, withholding and metadata changes are
-   detected (threat model, "Future work").
-3. **Families**: shared vaults with owner, editor and viewer roles, then **emergency access** (a
+2. **Families**: shared vaults with owner, editor and viewer roles, then **emergency access** (a
    trusted contact can request access after a waiting period).
-4. **For operators**: an admin page for users and configuration health, and importers for
+3. **For operators**: an admin page for users and configuration health, and importers for
    Bitwarden encrypted exports and KeePass databases.
-5. **Mobile web**: a vault that works well on phones (navigation, touch targets, an install
+4. **Mobile web**: a vault that works well on phones (navigation, touch targets, an install
    prompt) as a web app and PWA.
-6. **File attachments**: encrypted files on items, with streaming encryption and quotas.
-7. **More maintainers**, so security reports and releases don't depend on one person.
+5. **File attachments**: encrypted files on items, with streaming encryption and quotas.
+6. **More maintainers**, so security reports and releases don't depend on one person.
 
 Not planned: native mobile apps and mobile autofill. Storing passkeys for websites (as a passkey
 provider in the browser extension) is not on the roadmap for now and may be reconsidered after the

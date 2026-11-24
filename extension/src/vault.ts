@@ -5,7 +5,10 @@ import {
   fromBase64,
   generateItemId,
   itemAad,
+  itemHash,
+  openManifest,
   parseKdfConfig,
+  sealManifest,
   unwrapVaultKey,
   VaultKeyUnwrapError,
   verifyVaultKey,
@@ -201,8 +204,46 @@ export async function loadVault(key: CryptoKey, userId: string): Promise<Decrypt
 }
 
 /**
+ * The vault manifest with this new login added, sealed at the next counter
+ * (docs/adr/0003-vault-integrity.md). Undefined when the vault has no manifest
+ * yet, or it doesn't open: then the login is saved without one, and the web app
+ * reports the difference on its next check.
+ */
+async function nextManifest(
+  key: CryptoKey,
+  userId: string,
+  item: { id: string; ciphertext: string; iv: string }
+): Promise<{ ciphertext: string; iv: string; expectedCounter: number } | undefined> {
+  const { manifest: stored } = await getJson<{
+    manifest: { ciphertext: string; iv: string; counter: number } | null;
+  }>("/api/ext/manifest");
+  if (!stored) return undefined;
+  let current;
+  try {
+    current = await openManifest(key, stored, userId);
+  } catch {
+    return undefined;
+  }
+  const entry = {
+    id: item.id,
+    type: "LOGIN",
+    hash: await itemHash(item),
+    folderId: null,
+    favorite: false,
+    deletedAt: null,
+  };
+  const sealed = await sealManifest(
+    key,
+    { counter: current.counter + 1, items: [...current.items, entry], folders: current.folders },
+    userId
+  );
+  return { ...sealed, expectedCounter: current.counter };
+}
+
+/**
  * Save a new login: encrypted here, with a fresh item id bound into the AAD,
- * then sent as ciphertext to POST /api/ext/items.
+ * then sent as ciphertext to POST /api/ext/items with the next vault manifest.
+ * Retries once if the vault changed meanwhile (another device wrote).
  */
 export async function saveLogin(
   key: CryptoKey,
@@ -218,10 +259,17 @@ export async function saveLogin(
     },
     itemAad({ userId, itemId: id, type: "LOGIN" })
   );
-  await getJson<{ id: string }>("/api/ext/items", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ id, type: "LOGIN", ciphertext, iv }),
-  });
-  return id;
+  for (let attempt = 0; ; attempt++) {
+    const manifest = await nextManifest(key, userId, { id, ciphertext, iv });
+    try {
+      await getJson<{ id: string }>("/api/ext/items", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id, type: "LOGIN", ciphertext, iv, manifest }),
+      });
+      return id;
+    } catch (err) {
+      if (attempt > 0 || !String(err).includes("changed")) throw err;
+    }
+  }
 }

@@ -321,6 +321,31 @@ export async function computeTestVectors() {
     .match(/.{4}/g)
     .join(" ");
 
+  // 10. Vault manifest (docs/adr/0003-vault-integrity.md): the item vector's
+  //     ciphertext hash and metadata, and the folder vector's id, encrypted
+  //     under the vault key with AAD "kc:v2-manifest|" + userId + "|" + counter.
+  const itemHashB64 = b64(
+    (await subtle.digest("SHA-256", enc.encode(`${b64(itemIv)}|${b64(itemCiphertext)}`))).slice(
+      0,
+      16
+    )
+  );
+  const manifestCounter = 3;
+  const manifestPlaintext = JSON.stringify([
+    1,
+    manifestCounter,
+    [[item.id, item.type, itemHashB64, folder.id, 1, null]],
+    [folder.id],
+  ]);
+  const manifestAad = `kc:v2-manifest|${USER_ID}|${manifestCounter}`;
+  const manifestIv = range(0xb8, 12);
+  const manifestCiphertext = await aesGcm(
+    VAULT_KEY,
+    manifestIv,
+    enc.encode(manifestPlaintext),
+    manifestAad
+  );
+
   const fingerprint = toHex(await subtle.digest("SHA-256", Buffer.from(recipientSpki, "base64")))
     .toUpperCase()
     .match(/.{4}/g)
@@ -450,6 +475,15 @@ export async function computeTestVectors() {
       fingerprintBothKeysNote:
         "SHA-256 of the sharing vector's recipient SPKI followed by this signer SPKI, as for a user with both keys",
       fingerprintBothKeys,
+    },
+    manifest: {
+      itemHashInput: 'iv (base64) + "|" + ciphertext (base64) of the item vector',
+      itemHashBase64: itemHashB64,
+      counter: manifestCounter,
+      aad: manifestAad,
+      plaintextJson: manifestPlaintext,
+      ivBase64: b64(manifestIv),
+      ciphertextBase64: b64(manifestCiphertext),
     },
   };
 }

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { generateItemId, getVaultKey } from "@/lib/crypto";
-import { createVaultItemAction, updateVaultItemAction } from "@/server/vault-item-actions";
+import { createItem, updateItem } from "./vault-writes";
 import { useVaultUserId } from "@/providers/vault-user-provider";
 import type { VaultItemType } from "@/types/vault";
 import { sealItem } from "./item-payload";
@@ -47,8 +47,8 @@ export function useSaveItem({
 
         const result =
           mode === "create"
-            ? await createVaultItemAction({ id, type, ciphertext, iv })
-            : await updateVaultItemAction({ id, ciphertext, iv });
+            ? await createItem(userId, { id, type, ciphertext, iv })
+            : await updateItem(userId, { id, type, ciphertext, iv });
         if ("error" in result && result.error) {
           setServerError(result.error);
           return;

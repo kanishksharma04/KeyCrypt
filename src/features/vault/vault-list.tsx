@@ -4,7 +4,8 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { KeyRound, Loader2, Plus, Star } from "lucide-react";
 import { toast } from "sonner";
-import { trashVaultItemAction } from "@/server/vault-item-actions";
+import { useVaultUserId } from "@/providers/vault-user-provider";
+import { trashItem } from "./vault-writes";
 import { TRASH_RETENTION_DAYS } from "@/lib/trash-retention";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -67,6 +68,7 @@ export function VaultList({
   initialOpenId,
   initialNewType,
 }: VaultListProps) {
+  const userId = useVaultUserId();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { decrypted, loading } = useDecryptedItems(items);
@@ -117,7 +119,7 @@ export function VaultList({
     if (!deleteTarget) return;
     const { id } = deleteTarget;
     startDeleteTransition(async () => {
-      const result = await trashVaultItemAction(id);
+      const result = await trashItem(userId, id);
       if (result.error) toast.error(result.error);
       else toast.success("Moved to Trash");
       setDeleteTarget(null);

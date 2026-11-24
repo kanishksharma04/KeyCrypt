@@ -191,6 +191,13 @@ model VaultMeta {
   // When the user confirmed saving the current recovery key ("I have saved my
   // recovery key"). Null until then, and again after the key is replaced.
   recoveryConfirmedAt DateTime?
+  // Vault manifest (docs/adr/0003-vault-integrity.md): every item's ciphertext
+  // hash and metadata plus the folder ids, AES-GCM encrypted under the vault key
+  // with AAD "kc:v2-manifest|userId|counter". Null until the browser first
+  // writes one. The counter goes up by one with every write (optimistic concurrency).
+  manifestCiphertext String?   @db.Text
+  manifestIv         String?
+  manifestCounter    Int       @default(0)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

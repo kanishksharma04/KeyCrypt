@@ -6,8 +6,10 @@ import { db } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { requireRecentReauth } from "@/lib/reauth";
 import { VAULT_CHANGED_ERROR } from "@/lib/action-errors";
+import { commitManifest, type ManifestUpdate } from "@/server/manifest";
 import {
   INVALID_INPUT,
+  initManifestInput,
   recoverVaultInput,
   rotateVaultKeyInput,
   setRecoveryKeyInput,
@@ -393,6 +395,8 @@ export async function rotateVaultKeyAction(input: {
     privateKeyIv: string;
     signing: { wrappedSigningKey: string; signingKeyIv: string } | null;
   } | null;
+  /** The vault manifest sealed under the NEW key (same contents, next counter). */
+  manifest?: ManifestUpdate;
 }): Promise<{ error?: string }> {
   const parsed = rotateVaultKeyInput.safeParse(input);
   if (!parsed.success) return { error: INVALID_INPUT };
@@ -466,6 +470,8 @@ export async function rotateVaultKeyAction(input: {
         });
       }
 
+      if (data.manifest) await commitManifest(tx, userId, data.manifest);
+
       // Wraps of the old key: useless now, and must not outlive it.
       removedUnlockKeys = (await tx.vaultUnlockKey.deleteMany({ where: { userId } })).count;
 
@@ -495,6 +501,98 @@ export async function rotateVaultKeyAction(input: {
     passkeyUnlocksRemoved: removedUnlockKeys,
   });
   await logAudit(userId, "vault.recovery.created");
+  return {};
+}
+
+// ─── Vault manifest (docs/adr/0003-vault-integrity.md) ──────────────────────
+
+export interface StoredManifest {
+  /** Null before the browser writes the first manifest. */
+  ciphertext: string | null;
+  iv: string | null;
+  counter: number;
+}
+
+/** The stored vault manifest (ciphertext, or null before the first one) and its counter. */
+export async function getVaultManifestAction(): Promise<StoredManifest | { error: string }> {
+  const session = await auth();
+  if (!session) return { error: "Not authenticated" };
+  const meta = await db.vaultMeta.findUnique({
+    where: { userId: session.user.id },
+    select: { manifestCiphertext: true, manifestIv: true, manifestCounter: true },
+  });
+  if (!meta) return { error: "No vault yet" };
+  return {
+    ciphertext: meta.manifestCiphertext,
+    iv: meta.manifestIv,
+    counter: meta.manifestCounter,
+  };
+}
+
+export interface VaultStateRow {
+  id: string;
+  type: string;
+  ciphertext: string;
+  iv: string;
+  folderId: string | null;
+  favorite: boolean;
+  deletedAt: string | null;
+}
+
+/**
+ * Every item (Trash included) and folder id as stored, for building the first
+ * manifest of a vault that has none (trust on first use).
+ */
+export async function getVaultStateAction(): Promise<
+  { items: VaultStateRow[]; folders: string[] } | { error: string }
+> {
+  const session = await auth();
+  if (!session) return { error: "Not authenticated" };
+  const userId = session.user.id;
+  const [items, folders] = await Promise.all([
+    db.vaultItem.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        type: true,
+        ciphertext: true,
+        iv: true,
+        folderId: true,
+        favorite: true,
+        deletedAt: true,
+      },
+    }),
+    db.folder.findMany({ where: { userId }, select: { id: true } }),
+  ]);
+  return {
+    items: items.map((i) => ({ ...i, deletedAt: i.deletedAt?.toISOString() ?? null })),
+    folders: folders.map((f) => f.id),
+  };
+}
+
+/** Store the first manifest of a vault that has none, at the expected counter. */
+export async function initVaultManifestAction(input: {
+  ciphertext: string;
+  iv: string;
+  expectedCounter: number;
+}): Promise<{ error?: string }> {
+  const parsed = initManifestInput.safeParse(input);
+  if (!parsed.success) return { error: INVALID_INPUT };
+
+  const session = await auth();
+  if (!session) return { error: "Not authenticated" };
+  const userId = session.user.id;
+
+  // userId in WHERE; only while there is no manifest, and at the expected counter.
+  const { count } = await db.vaultMeta.updateMany({
+    where: { userId, manifestCiphertext: null, manifestCounter: parsed.data.expectedCounter },
+    data: {
+      manifestCiphertext: parsed.data.ciphertext,
+      manifestIv: parsed.data.iv,
+      manifestCounter: { increment: 1 },
+    },
+  });
+  if (count === 0) return { error: VAULT_CHANGED_ERROR };
   return {};
 }
 

@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { wifiPasswordSchema, WIFI_SECURITY_TYPES, type WifiPasswordInput } from "@/schemas/vault";
-import { createVaultItemAction, updateVaultItemAction } from "@/server/vault-item-actions";
+import { createItem, updateItem } from "./vault-writes";
 import { getVaultKey, generateItemId } from "@/lib/crypto";
 import { sealItem } from "./item-payload";
 import { useVaultUserId } from "@/providers/vault-user-provider";
@@ -81,20 +81,16 @@ function WifiPasswordForm({
         );
 
         if (mode === "create") {
-          const result = await createVaultItemAction({
-            id,
-            type: "WIFI_PASSWORD",
-            ciphertext,
-            iv,
-          });
+          const result = await createItem(userId, { id, type: "WIFI_PASSWORD", ciphertext, iv });
           if ("error" in result) {
             setServerError(result.error);
             return;
           }
         } else {
           if (!itemId) return;
-          const result = await updateVaultItemAction({
+          const result = await updateItem(userId, {
             id: itemId,
+            type: "WIFI_PASSWORD",
             ciphertext,
             iv,
           });

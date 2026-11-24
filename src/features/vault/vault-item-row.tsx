@@ -12,7 +12,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { toggleFavoriteAction } from "@/server/vault-item-actions";
+import { useVaultUserId } from "@/providers/vault-user-provider";
+import { setFavorite } from "./vault-writes";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -49,6 +50,7 @@ export function VaultItemRow({
   onMove,
   folderName,
 }: VaultItemRowProps) {
+  const vaultUserId = useVaultUserId();
   const [pendingFav, startFavTransition] = useTransition();
   const { Icon, iconBg, iconColor, label: typeLabel } = TYPE_META[item.type];
 
@@ -157,7 +159,7 @@ export function VaultItemRow({
 
   function toggleFavorite() {
     startFavTransition(async () => {
-      const result = await toggleFavoriteAction(item.id, !item.favorite);
+      const result = await setFavorite(vaultUserId, item.id, !item.favorite);
       if (result.error) toast.error(result.error);
     });
   }

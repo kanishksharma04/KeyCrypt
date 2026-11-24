@@ -54,8 +54,9 @@ export default function PrivacyPage() {
           <li>
             <strong>Your vault, as ciphertext:</strong> the encrypted contents and names of your
             items and folders with their random IVs, plus the vault&apos;s salt, key-derivation
-            settings, wrapped vault key (a second copy if you created a recovery key) and a
-            verification blob.
+            settings, wrapped vault key (a second copy if you created a recovery key), a
+            verification blob, and an encrypted record of your items (the vault manifest) with a
+            counter of how many times you&apos;ve changed them.
           </li>
           <li>
             <strong>Plain-text metadata:</strong> each item&apos;s type (for example &ldquo;a

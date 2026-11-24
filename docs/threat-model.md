@@ -199,6 +199,26 @@ wrapIv + "|" + ephemeral SPKI` with the owner's signing key, and `SharedItem.sig
   `vault.share.revoked`, `vault.share.removed`). Sharing events go only in the acting user's
   activity log, because log entries carry the acting request's IP and browser.
 
+### Vault integrity (manifest)
+
+`src/lib/crypto/manifest.ts`, `src/features/vault/vault-manifest.ts`, `src/server/manifest.ts`;
+design and trade-offs in [ADR 0003](adr/0003-vault-integrity.md).
+
+- **What it records.** For every item, the hash of its exact stored IV and ciphertext (16 bytes of
+  SHA-256), its type, folder, favourite flag and when the user moved it to Trash; and every folder
+  id. Encoded canonically, encrypted with AES-GCM under the vault key with AAD
+  `kc:v2-manifest|<userId>|<counter>`, and stored in `VaultMeta` with the counter in plain text.
+- **Writes.** Every item and folder write (the web app, import, the extension, key rotation) sends
+  the next manifest. The server applies the write and the manifest in one Serializable transaction
+  only if its counter still equals the one the browser built on, then increments it; otherwise it
+  answers that the vault changed, and the browser reloads the manifest and retries once.
+- **Checks.** The vault list compares its rows and folders with the manifest; the Trash page
+  compares its rows. Missing, unexpected and changed items, and folder differences, are shown in a
+  warning. The browser keeps the highest counter it has seen (`localStorage`, not secret) and warns
+  if the server serves a lower one, or no manifest after there was one.
+- **First use.** A vault without a manifest (created before this) gets one on its next load, built
+  from what the server serves at that moment.
+
 ### Account security (separate from the vault)
 
 - **Account password**: hashed on the server with Argon2id (`@node-rs/argon2`, 19 MiB, 2
@@ -414,18 +434,15 @@ browser.
   revoked session can't refresh or read it, but can't delete it remotely either.
 - **Plain CSV exports and imported files.** Once a plain export, or an export from another
   password manager, is on disk, it is protected only by the device.
-- **Rolling an item back to an older version.** A malicious or compromised server can serve an
-  older ciphertext of the same item (for example a password you have since changed). The AAD binds
-  the ciphertext to user, item and type but not to a version, so the old ciphertext decrypts and
-  the browser shows it as current.
-- **Withholding or deleting items.** The server can leave items, or folders, out of the list it
-  returns, or delete them, and the browser can't tell: there is no authenticated list of which
-  items a vault should contain.
-- **Changing plain-text metadata.** Favourite flags, folder membership, the Trash flag
-  (`deletedAt`, so the server can hide an item in Trash or bring one back) and the created/updated
-  timestamps are stored in plain text and are not authenticated, so the server can change them
-  without the browser noticing. Item types are bound by the AAD; a changed type makes decryption
-  fail.
+- **Rollback, withholding and metadata changes, outside what the vault manifest covers.** The
+  vault manifest (below, and [ADR 0003](adr/0003-vault-integrity.md)) detects an item rolled back
+  to an older ciphertext, items or folders left out or deleted, and changed favourite, folder or
+  Trash state, and the browser shows a warning. It does **not** cover: anything the server changed
+  before the vault's first manifest was written (trust on first use); a whole-vault rollback served
+  to a browser that has never seen a newer manifest; the created/updated timestamps; shares and the
+  activity log; and reads by the browser extension, which doesn't check the manifest. Items in
+  Trash for more than 30 days may be missing without a warning (the daily purge deletes them).
+  Detection isn't prevention: the server can still refuse to serve the vault.
 - **A substituted public key when sharing.** A malicious server can return its own public key for
   a recipient's email and read anything shared "with" them. Only comparing key fingerprints out of
   band rules this out; KeyCrypt can't check it for the user.
@@ -453,12 +470,6 @@ browser.
   JavaScript strings holding decrypted values can't be reliably wiped.
 
 ## Future work
-
-- **Vault integrity against a malicious server.** The planned fix for rollback, withholding and
-  metadata changes is a per-item version (a counter bumped on every edit) inside the item AAD, plus
-  a list of the vault's items (id, type, version and the metadata above) signed or MACed with a key
-  derived from the vault key and checked by the browser on every load. Until then, those attacks
-  are not covered.
 
 ## Reporting
 

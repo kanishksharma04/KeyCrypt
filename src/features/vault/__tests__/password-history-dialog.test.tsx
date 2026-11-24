@@ -13,6 +13,20 @@ type UpdateInput = { id: string; ciphertext: string; iv: string };
 const updateVaultItemAction = vi.fn<(input: UpdateInput) => Promise<{ error?: string }>>(
   async () => ({})
 );
+// Writes send the vault manifest (vault-writes.ts): a vault without one yet.
+vi.mock("@/server/vault-actions", () => ({
+  getVaultManifestAction: async () => ({ ciphertext: null, iv: null, counter: 0 }),
+  getVaultStateAction: async () => ({ items: [], folders: [] }),
+  initVaultManifestAction: async () => ({}),
+}));
+vi.mock("@/server/folder-actions", () => ({
+  createFolderAction: vi.fn(),
+  deleteFolderAction: vi.fn(),
+  moveItemToFolderAction: vi.fn(),
+  getFoldersAction: vi.fn(),
+  renameFolderAction: vi.fn(),
+}));
+
 vi.mock("@/server/vault-item-actions", () => ({
   createVaultItemAction: vi.fn(),
   updateVaultItemAction: (input: UpdateInput) => updateVaultItemAction(input),

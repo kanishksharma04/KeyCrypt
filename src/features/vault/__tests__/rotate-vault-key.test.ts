@@ -36,6 +36,7 @@ const server = vi.hoisted(() => ({
 }));
 vi.mock("@/server/vault-actions", () => ({
   getVaultMetaAction: () => server.meta(),
+  getVaultManifestAction: async () => ({ ciphertext: null, iv: null, counter: 0 }),
   rotateVaultKeyAction: (input: unknown) => server.rotate(input),
 }));
 vi.mock("@/server/settings-actions", () => ({
