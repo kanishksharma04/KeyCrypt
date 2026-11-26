@@ -12,9 +12,11 @@ import {
   str,
   truthy,
 } from "./normalize";
+import { BitwardenExportError, decryptBitwardenExport } from "@/lib/crypto";
 import { ImportFormatError, type ImportResult } from "./types";
 
-// Bitwarden: unencrypted JSON ("File format: .json") and CSV exports.
+// Bitwarden: unencrypted JSON ("File format: .json"), password-protected JSON
+// ("File format: .json (Encrypted)", "Password protected") and CSV exports.
 
 interface BitwardenCard {
   cardholderName?: unknown;
@@ -282,4 +284,24 @@ export function parseBitwardenCsv(text: string): ImportResult {
     return out.skip(row, `Unsupported Bitwarden type “${type || "(none)"}”`);
   });
   return out.done();
+}
+
+/**
+ * A password-protected Bitwarden export: decrypted in the browser with its
+ * file password (src/lib/crypto/bitwarden-export.ts), then read as the plain
+ * JSON export. ("Account restricted" encrypted exports need the Bitwarden
+ * account key and can't be imported.)
+ */
+export async function parseBitwardenEncryptedJson(
+  text: string,
+  password: string
+): Promise<ImportResult> {
+  let plain: string;
+  try {
+    plain = await decryptBitwardenExport(text, password);
+  } catch (err) {
+    if (err instanceof BitwardenExportError) throw new ImportFormatError(err.message);
+    throw err;
+  }
+  return parseBitwardenJson(plain);
 }

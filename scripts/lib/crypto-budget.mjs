@@ -9,10 +9,11 @@ import { join, relative } from "node:path";
 /**
  * Maximum code lines in src/lib/crypto. Measured 2026-11-24 at 1,550 lines, so
  * the first budget was 1,785 (about 15% more); raised to 1,950 by
- * docs/adr/0003-vault-integrity.md (the vault manifest). Keep in sync with
+ * docs/adr/0003-vault-integrity.md (the vault manifest) and to 2,100 by
+ * docs/adr/0004-encrypted-imports.md (Bitwarden and KeePass imports). Keep in sync with
  * docs/security-review.md (a unit test checks).
  */
-export const CRYPTO_BUDGET = 1950;
+export const CRYPTO_BUDGET = 2100;
 
 /** Files that are data, not code, with the reason. Their contents are checked by tests. */
 export const DATA_FILES = {

@@ -90,3 +90,69 @@ test("imports Chrome CSV and a KeyCrypt export, and every item decrypts", async 
   await dialog.getByRole("button", { name: "Reveal" }).click();
   await expect(dialog.getByText("pw,with,commas", { exact: true })).toBeVisible();
 });
+
+test("imports a password-protected Bitwarden export and a KeePass database", async ({ page }) => {
+  test.setTimeout(180_000);
+  const email = `e2e-import-enc-${run}@test.local`;
+  await page.goto("/auth/signup");
+  await page.locator("#name").fill("Import User");
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(ACCOUNT.password);
+  await page.locator("#confirmPassword").fill(ACCOUNT.password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/auth\/signin$/);
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(ACCOUNT.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/vault\/setup$/);
+  await page.locator("#masterPassword").fill(MASTER);
+  await page.locator("#confirmPassword").fill(MASTER);
+  await page.getByRole("button", { name: "Create vault" }).click();
+  await confirmAccountPassword(page, "Create vault");
+  await saveRecoveryKit(page);
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/vault\/settings$/);
+
+  // ── Bitwarden, password protected (Argon2id) ───────────────────────────────
+  await page
+    .locator("#import-file")
+    .setInputFiles(resolve(FIXTURES, "bitwarden-protected-argon2id.json"));
+  await expect(page.locator("#import-format")).toHaveValue("bitwarden-encrypted-json");
+  await page.locator("#import-export-password").fill("not the password");
+  await page.getByRole("button", { name: "Preview import" }).click();
+  await expect(page.getByText("Wrong password for this Bitwarden export.")).toBeVisible();
+  await page.locator("#import-export-password").fill("bitwarden-fixture-password ✓");
+  await page.getByRole("button", { name: "Preview import" }).click();
+  await expect(page.getByText(/^Ready to import 7 items/)).toBeVisible();
+  await page.getByRole("button", { name: "Import 7 items" }).click();
+  await expect(page.getByText("Imported 7 items.")).toBeVisible();
+
+  // ── KeePass (.kdbx) ─────────────────────────────────────────────────────────
+  await page.locator("#import-file").setInputFiles(resolve(FIXTURES, "keepass.kdbx"));
+  await expect(page.locator("#import-format")).toHaveValue("keepass-kdbx");
+  await expect(page.getByText("Database password")).toBeVisible();
+  await page.locator("#import-export-password").fill("keepass-fixture-password");
+  await page.getByRole("button", { name: "Preview import" }).click();
+  await expect(page.getByText("Ready to import 4 items: 3 logins, 1 secure note.")).toBeVisible();
+  await page.getByRole("button", { name: "Import 4 items" }).click();
+  await expect(page.getByText("Imported 4 items.")).toBeVisible();
+
+  // ── All eleven decrypt, and the vault check is quiet ───────────────────────
+  await page.getByRole("link", { name: "Vault", exact: true }).click();
+  await expect(page.getByText("11 items")).toBeVisible();
+  await page
+    .getByTitle("View item")
+    .filter({ has: page.getByText("Router admin", { exact: true }) })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Reveal" }).click();
+  await expect(dialog.getByText("r0uter!", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page
+    .getByTitle("View item")
+    .filter({ has: page.getByText("GitHub", { exact: true }) })
+    .click();
+  await expect(page.getByRole("dialog").getByText("octocat", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("integrity-warning")).toHaveCount(0);
+});

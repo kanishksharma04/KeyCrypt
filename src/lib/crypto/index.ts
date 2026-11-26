@@ -142,3 +142,11 @@ export {
   ManifestError,
 } from "./manifest";
 export type { ManifestEntry, VaultManifest } from "./manifest";
+
+export {
+  decryptBitwardenExport,
+  isBitwardenPasswordProtected,
+  BitwardenExportError,
+} from "./bitwarden-export";
+export { readKdbx, isKdbx, KdbxImportError } from "./kdbx";
+export type { KdbxEntry } from "./kdbx";

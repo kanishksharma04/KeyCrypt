@@ -11,3 +11,9 @@ allowBuilds:
   prisma: true
   sharp: true
   unrs-resolver: true
+
+# kdbxweb 2.1.1 (KeePass import) asks for @xmldom/xmldom ^0.7.4, which has
+# published advisories; 0.8.15 fixes them. Browsers use their own DOMParser,
+# so this matters for Node (tests), but keep the patched version everywhere.
+overrides:
+  "@xmldom/xmldom": "0.8.15"

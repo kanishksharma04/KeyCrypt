@@ -12,7 +12,9 @@ import { Input } from "@/components/ui/input";
 import { useVaultUserId } from "@/providers/vault-user-provider";
 import {
   countByType,
+  detectBinaryFormat,
   detectImportFormat,
+  PASSWORD_FORMATS,
   IMPORT_FORMATS,
   ImportFormatError,
   importFolderNames,
@@ -51,6 +53,7 @@ export function ImportVault() {
   const userId = useVaultUserId();
   const fileInput = useRef<HTMLInputElement>(null);
   const [fileText, setFileText] = useState<string | null>(null);
+  const [fileBytes, setFileBytes] = useState<ArrayBuffer | null>(null);
   const [fileName, setFileName] = useState("");
   const [format, setFormat] = useState<ImportFormat | "">("");
   const [exportPassword, setExportPassword] = useState("");
@@ -61,6 +64,7 @@ export function ImportVault() {
 
   function reset() {
     setFileText(null);
+    setFileBytes(null);
     setFileName("");
     setFormat("");
     setExportPassword("");
@@ -77,10 +81,13 @@ export function ImportVault() {
       setError("That file is larger than 20 MB.");
       return;
     }
-    const text = await file.text();
+    // KeePass databases are binary: keep the bytes too, and recognise them by signature.
+    const bytes = await file.arrayBuffer();
+    const text = new TextDecoder().decode(bytes);
     setFileText(text);
+    setFileBytes(bytes);
     setFileName(file.name);
-    setFormat(detectImportFormat(text) ?? "");
+    setFormat(detectBinaryFormat(new Uint8Array(bytes)) ?? detectImportFormat(text) ?? "");
   }
 
   function buildPreview() {
@@ -88,7 +95,7 @@ export function ImportVault() {
     setError(undefined);
     startTransition(async () => {
       try {
-        setPreview(await parseImportFile(format, fileText, exportPassword));
+        setPreview(await parseImportFile(format, fileText, exportPassword, fileBytes ?? undefined));
       } catch (err) {
         setError(
           err instanceof ImportFormatError || err instanceof ExportDecryptionError
@@ -169,7 +176,7 @@ export function ImportVault() {
           ref={fileInput}
           id="import-file"
           type="file"
-          accept=".csv,.json,text/csv,application/json"
+          accept=".csv,.json,.kdbx,text/csv,application/json"
           onChange={(e) => void onFile(e.target.files?.[0])}
         />
       </div>
@@ -203,10 +210,10 @@ export function ImportVault() {
         </div>
       )}
 
-      {format === "keycrypt-export" && (
+      {format && PASSWORD_FORMATS.has(format) && (
         <div className="space-y-1">
           <label htmlFor="import-export-password" className="text-sm font-medium">
-            Export password
+            {format === "keepass-kdbx" ? "Database password" : "Export password"}
           </label>
           <Input
             id="import-export-password"
@@ -223,7 +230,7 @@ export function ImportVault() {
           type="button"
           variant="outline"
           onClick={buildPreview}
-          disabled={!format || isPending || (format === "keycrypt-export" && !exportPassword)}
+          disabled={!format || isPending || (PASSWORD_FORMATS.has(format) && !exportPassword)}
         >
           {isPending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
           Preview import

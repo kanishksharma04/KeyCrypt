@@ -219,6 +219,10 @@ Environment variables: see `.env.example` (`DATABASE_URL`, `AUTH_SECRET`,
   uses nodemailer 10 (which ships its own types, so there is no `@types/nodemailer`) and
   `@simplewebauthn` 14 directly, so pnpm reports unmet peer warnings for all three.
 - `next` and `eslint-config-next` are pinned to the same exact version (16.4.6).
+- `kdbxweb` (KeePass import) is pinned exactly (2.1.1), loaded lazily and wrapped in
+  `src/lib/crypto/kdbx.ts`; its `@xmldom/xmldom` is overridden to 0.8.15 in `pnpm-workspace.yaml`
+  ([ADR 0004](docs/adr/0004-encrypted-imports.md)). Encrypted Bitwarden exports are decrypted by
+  `src/lib/crypto/bitwarden-export.ts`.
 
 ## Folder map
 

@@ -145,7 +145,7 @@ function argon2idInWorker(
   });
 }
 
-async function argon2idOffMainThread(
+export async function argon2idOffMainThread(
   password: string,
   salt: Uint8Array,
   params: Argon2idParams

@@ -1,4 +1,6 @@
-import { parseBitwardenCsv, parseBitwardenJson } from "./bitwarden";
+import { isBitwardenPasswordProtected, isKdbx } from "@/lib/crypto";
+import { parseBitwardenCsv, parseBitwardenEncryptedJson, parseBitwardenJson } from "./bitwarden";
+import { parseKeePass } from "./keepass";
 import { parseChromeCsv } from "./chrome";
 import { isKeyCryptExport, parseKeyCryptExport } from "./keycrypt";
 import { parseLastPassCsv } from "./lastpass";
@@ -10,6 +12,8 @@ export { folderKey, importFolderNames, sealImportBatches, IMPORT_BATCH_SIZE } fr
 
 export const IMPORT_FORMATS: ReadonlyArray<{ id: ImportFormat; label: string }> = [
   { id: "bitwarden-json", label: "Bitwarden (.json, unencrypted)" },
+  { id: "bitwarden-encrypted-json", label: "Bitwarden (.json, password protected)" },
+  { id: "keepass-kdbx", label: "KeePass / KeePassXC (.kdbx)" },
   { id: "bitwarden-csv", label: "Bitwarden (.csv)" },
   { id: "1password-csv", label: "1Password (.csv)" },
   { id: "lastpass-csv", label: "LastPass (.csv)" },
@@ -24,6 +28,7 @@ export function detectImportFormat(text: string): ImportFormat | null {
     if (isKeyCryptExport(trimmed)) return "keycrypt-export";
     try {
       const data = JSON.parse(trimmed) as { items?: unknown };
+      if (isBitwardenPasswordProtected(data)) return "bitwarden-encrypted-json";
       return Array.isArray(data?.items) ? "bitwarden-json" : null;
     } catch {
       return null;
@@ -41,16 +46,40 @@ export function detectImportFormat(text: string): ImportFormat | null {
   return null;
 }
 
+/** Binary formats (read as bytes, not text). */
+export const BINARY_FORMATS: ReadonlySet<ImportFormat> = new Set(["keepass-kdbx"]);
+
+/** Formats that need the file's password. */
+export const PASSWORD_FORMATS: ReadonlySet<ImportFormat> = new Set([
+  "keycrypt-export",
+  "bitwarden-encrypted-json",
+  "keepass-kdbx",
+]);
+
+/** A KeePass database, recognised by its first bytes. */
+export function detectBinaryFormat(bytes: Uint8Array): ImportFormat | null {
+  return isKdbx(bytes) ? "keepass-kdbx" : null;
+}
+
 /**
- * Parse an export file in the browser. `exportPassword` is needed only for a
- * KeyCrypt encrypted export.
+ * Parse an export file in the browser. `exportPassword` is the file's own
+ * password, for the formats in PASSWORD_FORMATS. A binary format takes `bytes`.
  */
 export async function parseImportFile(
   format: ImportFormat,
   text: string,
-  exportPassword = ""
+  exportPassword = "",
+  bytes?: ArrayBuffer
 ): Promise<ImportResult> {
+  if (PASSWORD_FORMATS.has(format) && !exportPassword) {
+    throw new ImportFormatError("Enter the file's password.");
+  }
   switch (format) {
+    case "bitwarden-encrypted-json":
+      return parseBitwardenEncryptedJson(text, exportPassword);
+    case "keepass-kdbx":
+      if (!bytes) throw new ImportFormatError("Choose the .kdbx file again.");
+      return parseKeePass(bytes, exportPassword);
     case "bitwarden-json":
       return parseBitwardenJson(text);
     case "bitwarden-csv":
@@ -62,7 +91,6 @@ export async function parseImportFile(
     case "chrome-csv":
       return parseChromeCsv(text);
     case "keycrypt-export":
-      if (!exportPassword) throw new ImportFormatError("Enter the export password.");
       return parseKeyCryptExport(text, exportPassword);
   }
 }

@@ -42,6 +42,8 @@ export interface ImportResult {
 
 export type ImportFormat =
   | "bitwarden-json"
+  | "bitwarden-encrypted-json"
+  | "keepass-kdbx"
   | "bitwarden-csv"
   | "1password-csv"
   | "lastpass-csv"
