@@ -20,6 +20,19 @@ async function confirmAccountPassword(page: Page, buttonName: string) {
   await dialog.getByRole("button", { name: buttonName }).click();
 }
 
+/**
+ * Drop the session and open the sign-in page. Waits for in-flight requests
+ * first: a response that lands after the cookies are cleared can set the
+ * session cookie again (Auth.js refreshes it), and the page would then
+ * redirect to the vault instead of showing the sign-in form.
+ */
+async function signOutAndOpenSignIn(page: Page) {
+  await page.waitForLoadState("networkidle");
+  await page.context().clearCookies();
+  await page.goto("/auth/signin");
+  await expect(page).toHaveURL(/\/auth\/signin$/);
+}
+
 async function signInWithPassword(page: Page) {
   await page.locator("#email").fill(ACCOUNT.email);
   await page.locator("#password").fill(ACCOUNT.password);
@@ -69,8 +82,7 @@ test("turn on two-factor sign-in, sign in with a code, turn it off", async ({ pa
   await expect(page.getByText("10 backup codes left.")).toBeVisible();
 
   // Sign out (drop the session cookie) and sign in again: a code is now required.
-  await page.context().clearCookies();
-  await page.goto("/auth/signin");
+  await signOutAndOpenSignIn(page);
   await signInWithPassword(page);
   await expect(page.locator("#totp")).toBeVisible();
   await page.locator("#totp").fill("000000" === authenticatorCode(secret) ? "111111" : "000000");
@@ -81,8 +93,7 @@ test("turn on two-factor sign-in, sign in with a code, turn it off", async ({ pa
   await expect(page).toHaveURL(/\/vault\/unlock$/);
 
   // A backup code works too (once).
-  await page.context().clearCookies();
-  await page.goto("/auth/signin");
+  await signOutAndOpenSignIn(page);
   await signInWithPassword(page);
   await page.locator("#totp").fill(backupCode);
   await page.getByRole("button", { name: "Verify" }).click();
@@ -101,8 +112,7 @@ test("turn on two-factor sign-in, sign in with a code, turn it off", async ({ pa
   await expect(page.getByText("Two-factor sign-in is off.")).toBeVisible();
 
   // Password alone signs in again.
-  await page.context().clearCookies();
-  await page.goto("/auth/signin");
+  await signOutAndOpenSignIn(page);
   await signInWithPassword(page);
   await expect(page).toHaveURL(/\/vault\/unlock$/);
 });

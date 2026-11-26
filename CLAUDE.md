@@ -114,6 +114,11 @@ and decryption happens in the browser.
   `writeWithManifest` (`src/server/manifest.ts`, Serializable, counter check → `VAULT_CHANGED_ERROR`,
   one retry); the extension sends it too. The vault and Trash pages check their rows
   (`VaultIntegrity`); trust on first use for vaults without one.
+- **Shared vaults** (families, `/vault/families`; ADR 0005): a per-vault AES key sealed for each
+  member with `sealShare` (type `SHARED_VAULT_KEY`) and signed by the owner (verified before use);
+  items AAD `kc:v2-svault-item|vaultId|itemId|type`, name `kc:v2-svault-name|vaultId`. Roles
+  OWNER/EDITOR/VIEWER enforced in `src/server/shared-vault-actions.ts` (membership-scoped). No
+  re-key on member removal; not in the vault manifest.
 - **Operators** (`/admin`, `src/server/admin-actions.ts`): accounts in `ADMIN_EMAILS` (validated
   env), after `requireRecentReauth`; others get "Not found". Account records and config health
   only, never vault data. Disabling sets `User.disabledAt` (sign-in refused with

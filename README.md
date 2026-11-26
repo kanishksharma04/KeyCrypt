@@ -34,6 +34,7 @@ The full [threat model](docs/threat-model.md) covers assets, attackers, trust bo
 | **Plain-text metadata:** item types (including whether an item is an SSH key, card or identity), favourite flags, created/updated times, when an item was moved to Trash (`deletedAt`), which folder each item is in (folder names are encrypted) |                                                                   |
 | **Audit log:** account events with timestamps, IP address and browser, item type on create, export format; kept 180 days                                                                                                                          |                                                                   |
 | **Sharing (optional):** your sharing and signing public keys and private keys (encrypted with the vault key); who shared which item with whom and when, as ciphertext under a per-share key, signed by the owner                                  | Shared items' names and contents                                  |
+| **Shared vaults (optional):** each vault's name and items as ciphertext under the vault's own key; each member's copy of that key, sealed for them and signed by the owner; who is in which vault, with which role                                | Shared vault names and items                                      |
 
 The server also handles your email and name, your account password while you sign in, sign up,
 reset it or confirm it (it stores only the Argon2id hash), the session cookie, and client IPs and
@@ -129,6 +130,7 @@ The vault key exists only in this page's memory. It is never written to disk or 
 - Optional two-factor sign-in (TOTP authenticator app, 10 one-time backup codes)
 - Passkeys (WebAuthn): add them in Settings → Passkeys and choose "Sign in with a passkey" on the sign-in page. Signing in with a passkey doesn't unlock the vault by itself.
 - **Unlock with passkey (optional, WebAuthn PRF)**: in Settings → Passkeys, "Use to unlock vault" wraps your vault key under a key derived in the browser from the passkey's PRF output (`src/lib/crypto/prf.ts`); the unlock page then offers "Unlock with passkey". Your master password always keeps working. It needs a browser and passkey with PRF support (recent Chrome/Edge/Safari with platform or synced passkeys; not every security key or browser). A synced passkey can unlock your vault wherever it syncs, so your vault is then also protected by that passkey provider's account. See the threat model. Passkeys are bound to the app's host (`NEXT_PUBLIC_APP_URL`), so they don't work on preview URLs
+- **Shared vaults for families (optional)**: Families → create a vault and add people (with sharing on) as editors or viewers, after comparing key fingerprints. The vault has its own key, sealed for each member and signed by the owner; items are encrypted in members' browsers. Removing a member doesn't re-key the vault ([ADR 0005](docs/adr/0005-shared-vaults-and-emergency-access.md))
 - **Share an item read-only (optional)**: turn sharing on in Settings → Sharing (an ECDH P-256 key pair and an ECDSA P-256 signing key pair made in your browser; the private keys are encrypted with your vault key). Then open an item, choose "Share" and enter another KeyCrypt user's email. Their browser can decrypt the copy, and nobody else's can, including the server's. They see it read-only under "Shared", marked "Verified sender" when your signature checks out. Compare the key fingerprint shown in the share dialog with the one in their Settings → Sharing, because the server hands out the public keys. A share is a **snapshot**: later edits aren't sent until you share again. Revoking deletes their copy but can't undo what they already saw. See the threat model (`src/lib/crypto/sharing.ts`)
 - Change your email address from Settings: a confirmation link goes to the new address (valid 1 hour, single use) and a notice to the old one; confirming signs you out everywhere
 - Sign out of all devices; permanent account deletion from Settings
@@ -532,13 +534,12 @@ KeyCrypt is the verifiable, readable password manager for self-hosters and famil
 [docs/positioning.md](docs/positioning.md#roadmap)):
 
 1. **An independent security review**, starting from the [review pack](docs/security-review.md).
-2. **Families**: shared vaults with roles, then emergency access (a trusted contact can request
-   access after a waiting period you set).
-3. **For operators**: an admin page, and Bitwarden and KeePass importers.
-4. **Mobile web**: a vault that works well on phones, as a web app and PWA.
-5. **File attachments**: encrypted files attached to items. It needs blob storage, streaming
+2. **Emergency access**: a trusted contact can request access after a waiting period you set
+   (designed in [ADR 0005](docs/adr/0005-shared-vaults-and-emergency-access.md)).
+3. **Mobile web**: a vault that works well on phones, as a web app and PWA.
+4. **File attachments**: encrypted files attached to items. It needs blob storage, streaming
    encryption in the browser and per-user quotas.
-6. **More maintainers.**
+5. **More maintainers.**
 
 Not planned: native mobile apps and mobile autofill.
 

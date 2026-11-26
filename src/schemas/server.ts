@@ -457,3 +457,50 @@ export const adminSetDisabledInput = z.object({ userId: userIdSchema, disabled: 
 export const adminFindUserInput = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
 });
+
+// ─── Shared vaults (src/server/shared-vault-actions.ts; ADR 0005) ───────────
+
+/** The shared vault key sealed for one member (sealShare) and the owner's signature. */
+const sealedMemberKey = {
+  ciphertext: ciphertextSchema,
+  iv: ivSchema,
+  ephemeralPublicKey: sharingPublicKeySchema,
+  wrappedKey: wrappedVaultKeySchema,
+  wrapIv: ivSchema,
+  signature: base64({ length: 88 }),
+};
+
+export const MAX_SHARED_VAULT_MEMBERS = 20;
+export const MAX_SHARED_VAULT_ITEMS = 1_000;
+
+export const sharedVaultIdInput = z.object({ vaultId: shareIdSchema });
+
+export const createSharedVaultInput = z.object({
+  vaultId: shareIdSchema,
+  nameCiphertext: base64({ min: 4, max: 2048 }),
+  nameIv: ivSchema,
+  ownerKey: z.object(sealedMemberKey),
+});
+
+export const addSharedVaultMemberInput = z.object({
+  vaultId: shareIdSchema,
+  userId: userIdSchema,
+  role: z.enum(["EDITOR", "VIEWER"]),
+  ...sealedMemberKey,
+});
+
+export const sharedVaultMemberInput = z.object({ vaultId: shareIdSchema, userId: userIdSchema });
+
+export const setSharedVaultRoleInput = sharedVaultMemberInput.extend({
+  role: z.enum(["EDITOR", "VIEWER"]),
+});
+
+export const sharedVaultItemInput = z.object({
+  vaultId: shareIdSchema,
+  id: shareIdSchema,
+  type: itemTypeSchema,
+  ciphertext: ciphertextSchema,
+  iv: ivSchema,
+});
+
+export const sharedVaultItemIdInput = z.object({ vaultId: shareIdSchema, id: shareIdSchema });

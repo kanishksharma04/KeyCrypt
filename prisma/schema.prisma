@@ -36,20 +36,22 @@ model User {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  accounts        Account[]
-  sessions        Session[]
+  accounts               Account[]
+  sessions               Session[]
   // WebAuthn passkeys for signing in (Settings → Passkeys). Never used for the vault key.
-  authenticators  Authenticator[]
+  authenticators         Authenticator[]
   // The vault key wrapped under keys from passkeys (WebAuthn PRF), for "Unlock with passkey".
-  vaultUnlockKeys VaultUnlockKey[]
+  vaultUnlockKeys        VaultUnlockKey[]
   // Read-only sharing: this user's key pair (if sharing is on), and shares sent and received.
-  sharingKeyPair  UserKeyPair?
-  sharesSent      SharedItem[]     @relation("SharesSent")
-  sharesReceived  SharedItem[]     @relation("SharesReceived")
-  vaultMeta       VaultMeta?
-  vaultItems      VaultItem[]
-  folders         Folder[]
-  auditLogs       AuditLog[]
+  sharingKeyPair         UserKeyPair?
+  sharesSent             SharedItem[]        @relation("SharesSent")
+  sharedVaultsOwned      SharedVault[]       @relation("SharedVaultsOwned")
+  sharedVaultMemberships SharedVaultMember[]
+  sharesReceived         SharedItem[]        @relation("SharesReceived")
+  vaultMeta              VaultMeta?
+  vaultItems             VaultItem[]
+  folders                Folder[]
+  auditLogs              AuditLog[]
 
   @@index([email])
 }
@@ -166,31 +168,31 @@ model WebAuthnChallenge {
 //   key-encryption key derived from the master password and `salt`. Changing
 //   the master password only re-wraps it. v1 vaults upgrade on unlock.
 model VaultMeta {
-  id                 String    @id @default(cuid())
-  userId             String    @unique
-  cryptoVersion      Int       @default(1)
+  id                  String    @id @default(cuid())
+  userId              String    @unique
+  cryptoVersion       Int       @default(1)
   // Password KDF for `salt`: "pbkdf2" (v1 vault key) or "argon2id" (v2 KEK; all
   // new and upgraded vaults). kdfParams holds its cost parameters; null means the
   // historical PBKDF2-SHA-256 default of 600,000 iterations.
-  kdf                String    @default("pbkdf2")
-  kdfParams          Json?
+  kdf                 String    @default("pbkdf2")
+  kdfParams           Json?
   // Base64 random salt for the password-based key derivation
-  salt               String
+  salt                String
   // AES-256-GCM encrypted known-plaintext blob (under the vault key); used to
   // verify the key in the browser without comparing anything server-side.
   // Written at vault setup; a row without it is treated as "vault not set up".
-  verificationBlob   String?   @db.Text
+  verificationBlob    String?   @db.Text
   // IV for the verification blob encryption
-  verificationIv     String?
+  verificationIv      String?
   // v2: the vault key wrapped with AES-GCM under the key-encryption key (base64)
-  wrappedVaultKey    String?   @db.Text
+  wrappedVaultKey     String?   @db.Text
   // v2: IV for wrappedVaultKey (base64, 12 bytes)
-  wrapIv             String?
+  wrapIv              String?
   // v2 recovery kit: the SAME vault key wrapped under a key derived (HKDF) from
   // a random 128-bit recovery key the user keeps offline. Regenerating replaces it.
-  recoveryWrappedKey String?   @db.Text
-  recoveryIv         String?
-  recoveryCreatedAt  DateTime?
+  recoveryWrappedKey  String?   @db.Text
+  recoveryIv          String?
+  recoveryCreatedAt   DateTime?
   // When the user confirmed saving the current recovery key ("I have saved my
   // recovery key"). Null until then, and again after the key is replaced.
   recoveryConfirmedAt DateTime?
@@ -198,11 +200,11 @@ model VaultMeta {
   // hash and metadata plus the folder ids, AES-GCM encrypted under the vault key
   // with AAD "kc:v2-manifest|userId|counter". Null until the browser first
   // writes one. The counter goes up by one with every write (optimistic concurrency).
-  manifestCiphertext String?   @db.Text
-  manifestIv         String?
-  manifestCounter    Int       @default(0)
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  manifestCiphertext  String?   @db.Text
+  manifestIv          String?
+  manifestCounter     Int       @default(0)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -349,4 +351,70 @@ model AuditLog {
   @@index([userId])
   @@index([createdAt])
   @@index([action])
+}
+
+// ─── Shared vaults (families; docs/adr/0005-shared-vaults-and-emergency-access.md) ──
+
+enum SharedVaultRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+// A vault several people share. Its own random key, never seen by the server,
+// is sealed for each member (SharedVaultMember). The name is ciphertext.
+model SharedVault {
+  // UUID generated in the browser (bound into the AAD of the name and the key copies).
+  id             String   @id
+  ownerId        String
+  // AES-GCM under the shared vault key, AAD "kc:v2-svault-name|<id>".
+  nameCiphertext String   @db.Text
+  nameIv         String
+  createdAt      DateTime @default(now())
+
+  owner   User                @relation("SharedVaultsOwned", fields: [ownerId], references: [id], onDelete: Cascade)
+  members SharedVaultMember[]
+  items   SharedVaultItem[]
+
+  @@index([ownerId])
+}
+
+// One member, with the vault key sealed for their ECDH public key (sealShare,
+// type "SHARED_VAULT_KEY") and the owner's signature over it.
+model SharedVaultMember {
+  vaultId            String
+  userId             String
+  role               SharedVaultRole
+  ciphertext         String          @db.Text
+  iv                 String
+  ephemeralPublicKey String
+  wrappedKey         String
+  wrapIv             String
+  signature          String
+  createdAt          DateTime        @default(now())
+
+  vault SharedVault @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([vaultId, userId])
+  @@index([userId])
+}
+
+// An item in a shared vault: AES-GCM of { name, secret } under the shared vault
+// key, AAD "kc:v2-svault-item|<vaultId>|<id>|<type>".
+model SharedVaultItem {
+  // UUID generated in the browser.
+  id          String        @id
+  vaultId     String
+  type        VaultItemType
+  ciphertext  String        @db.Text
+  iv          String
+  createdById String?
+  updatedById String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  vault SharedVault @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+
+  @@index([vaultId])
 }

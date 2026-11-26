@@ -199,6 +199,26 @@ wrapIv + "|" + ephemeral SPKI` with the owner's signing key, and `SharedItem.sig
   `vault.share.revoked`, `vault.share.removed`). Sharing events go only in the acting user's
   activity log, because log entries carry the acting request's IP and browser.
 
+### Shared vaults (families, optional)
+
+`src/features/vault/shared-vaults.ts`, `src/server/shared-vault-actions.ts`;
+[ADR 0005](adr/0005-shared-vaults-and-emergency-access.md).
+
+- **Keys.** Each shared vault has its own random AES-256-GCM key, made in the owner's browser. It
+  is sealed for each member's ECDH public key with `sealShare` (type `SHARED_VAULT_KEY`, AAD bound
+  to vault, owner and member) and signed with the owner's signing key. A member's browser verifies
+  that signature before using the key, so the server can't hand a member a key of its own; members
+  compare the owner's fingerprint out of band. The vault name is encrypted under the vault key
+  (AAD `kc:v2-svault-name|<vaultId>`) and each item as `{ name, secret }` (AAD
+  `kc:v2-svault-item|<vaultId>|<itemId>|<type>`).
+- **Roles,** enforced by the server on every action: owner (members, roles, delete), editor
+  (items), viewer (read). Every query is scoped by the caller's membership; non-members get "not
+  found". Audit events go to the acting user's log.
+- **Limits.** Removing a member doesn't rotate the vault key: someone who kept it could read
+  ciphertext a malicious server later gives them (move items to a new vault to cut them off
+  completely). Shared vaults aren't covered by the vault manifest, so withheld or rolled-back shared
+  items aren't detected. The server sees who is in which vault, roles, item types and counts.
+
 ### Operators (/admin)
 
 `src/server/admin-actions.ts`, `src/app/admin/page.tsx`. Accounts listed in `ADMIN_EMAILS` can
@@ -359,6 +379,9 @@ folder names.
 - for each passkey: its credential id, public key, signature counter, name, and when it was added
   and last used; WebAuthn challenges for 5 minutes at most; for passkeys set up to unlock the vault,
   a copy of the vault key wrapped under the passkey's PRF-derived key (useless without the passkey);
+- for shared vaults: who is in which vault and with which role, each member's sealed copy of the
+  vault key and the owner's signature on it, and the vault's name and items as ciphertext with their
+  types and timestamps;
 - for sharing (if turned on): each user's sharing and signing **public keys** and their private
   keys encrypted under the vault key; for each share, **who shared with whom**, which item and its
   type, when, the ciphertext and wrapped item key (useless without the recipient's private key),

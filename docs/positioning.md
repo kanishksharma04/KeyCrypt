@@ -29,8 +29,9 @@ Be clear about these before moving your main vault:
 - **No native mobile apps, and none planned.** It's a web app (installable as a PWA, with a
   read-only offline copy) plus a browser extension for Chrome and Firefox. There are no iOS or
   Android apps and no mobile autofill (see [ADR 0002](adr/0002-product-direction.md)).
-- **No organisations or emergency access.** Sharing is read-only, item by item, between
-  individual users. There are no shared vaults, roles, SSO, emergency access or file attachments.
+- **No organisations or emergency access yet.** Families can share vaults with owner, editor and
+  viewer roles, and single items can be shared read-only. There's no SSO, emergency access or
+  file attachments, and removing someone from a shared vault doesn't re-key it.
 - **Doesn't store passkeys for websites.** You can sign in to KeyCrypt with a passkey, and unlock
   the vault with one, but it can't act as a passkey provider for other sites.
 
@@ -86,14 +87,13 @@ independent audit, self-hosting and families, and doesn't build native apps. Rou
 
 1. **An independent security review** of the cryptography, server actions and extension, starting
    from the [review pack](security-review.md).
-2. **Families**: shared vaults with owner, editor and viewer roles, then **emergency access** (a
-   trusted contact can request access after a waiting period).
-3. **For operators**: an admin page for users and configuration health, and importers for
-   Bitwarden encrypted exports and KeePass databases.
-4. **Mobile web**: a vault that works well on phones (navigation, touch targets, an install
+2. **Emergency access**: a trusted contact can request access after a waiting period (designed in
+   [ADR 0005](adr/0005-shared-vaults-and-emergency-access.md)). Shared family vaults, the
+   operator page and encrypted imports are built.
+3. **Mobile web**: a vault that works well on phones (navigation, touch targets, an install
    prompt) as a web app and PWA.
-5. **File attachments**: encrypted files on items, with streaming encryption and quotas.
-6. **More maintainers**, so security reports and releases don't depend on one person.
+4. **File attachments**: encrypted files on items, with streaming encryption and quotas.
+5. **More maintainers**, so security reports and releases don't depend on one person.
 
 Not planned: native mobile apps and mobile autofill. Storing passkeys for websites (as a passkey
 provider in the browser extension) is not on the roadmap for now and may be reconsidered after the

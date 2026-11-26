@@ -14,7 +14,7 @@ export {
 
 export { encryptItem, decryptItem } from "./encryption";
 
-export { itemAad, folderAad, generateItemId } from "./aad";
+export { itemAad, folderAad, sharedVaultItemAad, sharedVaultNameAad, generateItemId } from "./aad";
 
 export {
   generateTotpSecret,
@@ -50,6 +50,9 @@ export {
   generateVaultKey,
   wrapVaultKey,
   unwrapVaultKey,
+  exportRawKey,
+  importSharedVaultKey,
+  SHARED_VAULT_KEY_TYPE,
   VaultKeyUnwrapError,
 } from "./key-wrapping";
 

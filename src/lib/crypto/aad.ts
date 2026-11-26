@@ -42,3 +42,17 @@ export function folderAad({ userId, folderId }: { userId: string; folderId: stri
 export function generateItemId(): string {
   return globalThis.crypto.randomUUID();
 }
+
+/** "kc:v2-svault-item|<vaultId>|<itemId>|<type>": an item in a shared vault (ADR 0005). */
+export function sharedVaultItemAad(ctx: { vaultId: string; itemId: string; type: string }): string {
+  for (const part of [ctx.vaultId, ctx.itemId, ctx.type]) {
+    if (!part || part.includes(SEPARATOR)) throw new Error("Invalid AAD component");
+  }
+  return ["kc:v2-svault-item", ctx.vaultId, ctx.itemId, ctx.type].join(SEPARATOR);
+}
+
+/** "kc:v2-svault-name|<vaultId>": a shared vault's name. */
+export function sharedVaultNameAad(vaultId: string): string {
+  if (!vaultId || vaultId.includes(SEPARATOR)) throw new Error("Invalid AAD component");
+  return ["kc:v2-svault-name", vaultId].join(SEPARATOR);
+}

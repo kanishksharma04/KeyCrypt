@@ -79,9 +79,10 @@ export default function PrivacyPage() {
             <strong>Sharing</strong> (if you turn it on): your sharing and signing public keys, and
             your private keys encrypted with your vault key. For each item you share, or that is
             shared with you: who shared it with whom, the item&apos;s type and when, plus an
-            encrypted copy only the recipient can open and the sender&apos;s signature. Anyone
-            signed in to KeyCrypt can find out whether an email belongs to an account with sharing
-            turned on.
+            encrypted copy only the recipient can open and the sender&apos;s signature. For shared
+            vaults: who is in each vault and their role, and the vault&apos;s items as ciphertext
+            only its members can open. Anyone signed in to KeyCrypt can find out whether an email
+            belongs to an account with sharing turned on.
           </li>
           <li>
             <strong>An activity log</strong> of account events (for example sign-ins, item changes,

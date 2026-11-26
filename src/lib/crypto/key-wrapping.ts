@@ -71,3 +71,18 @@ export async function unwrapVaultKey(
     throw new VaultKeyUnwrapError();
   }
 }
+
+/** The share type a shared vault's key is delivered as (sealShare; docs/adr/0005). */
+export const SHARED_VAULT_KEY_TYPE = "SHARED_VAULT_KEY";
+
+/** Raw bytes of an EXTRACTABLE key, base64: only to seal a shared vault key for a member. */
+export async function exportRawKey(key: CryptoKey): Promise<string> {
+  return bufferToBase64(await globalThis.crypto.subtle.exportKey("raw", key));
+}
+
+/** A shared vault key from its raw base64 bytes, as a non-extractable AES-256-GCM key. */
+export async function importSharedVaultKey(raw: string): Promise<CryptoKey> {
+  const bytes = fromBase64(raw);
+  if (bytes.length !== 32) throw new VaultKeyUnwrapError();
+  return globalThis.crypto.subtle.importKey("raw", bytes.buffer, AES_GCM_256, false, ITEM_USAGES);
+}

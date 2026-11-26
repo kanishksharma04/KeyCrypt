@@ -38,6 +38,7 @@ vault-key rotation and the vault manifest included).
 | Auth              | `src/lib/auth.ts`, `auth.config.ts`, `authorize-credentials.ts`, `authorize-passkey.ts`, `webauthn.ts`, `two-factor.ts`, `reauth.ts`, `session-version.ts`, `password.ts`, `rate-limit.ts`      | Protects the account (not the vault). A bypass gives ciphertext and metadata, not plaintext.         |
 | Extension API     | `src/app/api/ext/items/route.ts`, `vault-meta/route.ts`, `manifest/route.ts`, `extension/src/*`                                                                                                 | Same crypto (`keycrypt/crypto` = `src/lib/crypto/index.ts`), session cookie, CSRF checks.            |
 | Headers and CSP   | `src/proxy.ts` (`buildCsp`), `next.config.ts`                                                                                                                                                   | The main defence against injected script is the CSP; see [§7](#csp).                                 |
+| Shared vaults     | `src/features/vault/shared-vaults.ts`, `shared-vaults-view.tsx`, `src/server/shared-vault-actions.ts` ([ADR 0005](adr/0005-shared-vaults-and-emergency-access.md))                              | A per-vault key sealed and signed for each member; roles enforced by the server.                     |
 | Encrypted imports | `src/lib/crypto/bitwarden-export.ts`, `src/lib/crypto/kdbx.ts`, and the `kdbxweb` dependency (KDBX parsing and decryption, outside `src/lib/crypto`; [ADR 0004](adr/0004-encrypted-imports.md)) | Untrusted files decrypted in the browser; KDF settings from the file are bounds-checked.             |
 | Offline copy      | `src/features/vault/offline-cache.ts`, `public/sw.js`                                                                                                                                           | Encrypted vault persisted in IndexedDB.                                                              |
 
@@ -113,7 +114,9 @@ These must hold everywhere. A counterexample to any of them is a finding.
    `kc:v2-folder|<userId>|<folderId>`, and every share (ciphertext and wrapped item key) to
    `kc:v2-share|<shareId>|<ownerId>|<recipientId>|<type>`. The sharing private key is bound to
    `kc:v2-sharing-key|<userId>`, the signing private key to `kc:v2-signing-key|<userId>`, and the
-   vault manifest to `kc:v2-manifest|<userId>|<counter>`. Ids are generated in the browser before
+   vault manifest to `kc:v2-manifest|<userId>|<counter>`. Shared vault items are bound to
+   `kc:v2-svault-item|<vaultId>|<itemId>|<type>` and names to `kc:v2-svault-name|<vaultId>`; a
+   member's copy of a shared vault key is a share of type `SHARED_VAULT_KEY`. Ids are generated in the browser before
    encryption, so a server can't choose them after the fact, and AAD components may not contain `|`.
 7. Each KEK has its own domain-separated derivation: Argon2id for the master password;
    HKDF-SHA-256 with distinct salts and info labels for the recovery key (`keycrypt:recovery…`),
