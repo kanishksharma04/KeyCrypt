@@ -5,7 +5,18 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { signOut } from "next-auth/react";
 import { useTheme } from "next-themes";
-import { LogOut, Moon, Search, Sun } from "lucide-react";
+import {
+  Inbox,
+  KeyRound,
+  LayoutDashboard,
+  LogOut,
+  Moon,
+  Search,
+  Settings,
+  Sun,
+  Trash2,
+  Users,
+} from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,13 +33,48 @@ import { useCommandPalette } from "@/providers/command-palette-provider";
 import { cn } from "@/lib/utils";
 
 const NAV_LINKS = [
-  { href: "/vault", label: "Vault" },
-  { href: "/vault/dashboard", label: "Dashboard" },
-  { href: "/vault/shared", label: "Shared" },
-  { href: "/vault/families", label: "Families" },
-  { href: "/vault/settings", label: "Settings" },
-  { href: "/vault/trash", label: "Trash" },
+  { href: "/vault", label: "Vault", Icon: KeyRound },
+  { href: "/vault/dashboard", label: "Dashboard", Icon: LayoutDashboard },
+  { href: "/vault/shared", label: "Shared", Icon: Inbox },
+  { href: "/vault/families", label: "Families", Icon: Users },
+  { href: "/vault/settings", label: "Settings", Icon: Settings },
+  { href: "/vault/trash", label: "Trash", Icon: Trash2 },
 ] as const;
+
+const isActiveLink = (href: string, pathname: string) =>
+  href === "/vault" ? pathname === "/vault" : pathname.startsWith(href);
+
+/**
+ * Phones: a tab bar at the bottom, in thumb reach, above the home indicator
+ * (safe area). Larger screens use the links in the header.
+ */
+function BottomNav() {
+  const pathname = usePathname();
+  return (
+    <nav
+      aria-label="Vault navigation"
+      className="bg-card fixed inset-x-0 bottom-0 z-40 flex border-t pb-[env(safe-area-inset-bottom)] sm:hidden"
+    >
+      {NAV_LINKS.map(({ href, label, Icon }) => {
+        const isActive = isActiveLink(href, pathname);
+        return (
+          <Link
+            key={href}
+            href={href}
+            aria-current={isActive ? "page" : undefined}
+            className={cn(
+              "flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium",
+              isActive ? "text-brand-deep dark:text-brand font-semibold" : "text-muted-foreground"
+            )}
+          >
+            <Icon className="size-5" strokeWidth={isActive ? 2 : 1.6} aria-hidden="true" />
+            <span className="truncate">{label}</span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
 
 interface VaultHeaderProps {
   initials: string;
@@ -40,7 +86,7 @@ function NavLinks({ className }: { className?: string }) {
   return (
     <nav aria-label="Vault navigation" className={cn("flex items-stretch sm:gap-6", className)}>
       {NAV_LINKS.map(({ href, label }) => {
-        const isActive = href === "/vault" ? pathname === "/vault" : pathname.startsWith(href);
+        const isActive = isActiveLink(href, pathname);
         return (
           <Link
             key={href}
@@ -80,7 +126,7 @@ function AccountMenu({ initials, email }: VaultHeaderProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="bg-brand-soft text-brand-deep dark:text-brand hover:ring-brand/40 flex size-[38px] shrink-0 items-center justify-center rounded-[10px] text-[13px] font-bold ring-1 ring-transparent transition-shadow outline-none focus-visible:ring-2"
+        className="bg-brand-soft text-brand-deep dark:text-brand hover:ring-brand/40 flex size-[38px] shrink-0 items-center justify-center rounded-[10px] text-[13px] font-bold ring-1 ring-transparent transition-shadow outline-none focus-visible:ring-2 pointer-coarse:size-11"
         title={email}
       >
         {/* The name comes from the content: the visible initials, then "account menu". */}
@@ -115,7 +161,7 @@ export function VaultHeader({ initials, email }: VaultHeaderProps) {
   const { open: openPalette } = useCommandPalette();
 
   return (
-    <header className="bg-card sticky top-0 z-40 border-b">
+    <header className="bg-card sticky top-0 z-40 border-b pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex h-[68px] max-w-[1120px] items-stretch gap-4 px-4 sm:gap-7 sm:px-7">
         <div className="flex items-stretch gap-9">
           <KeyCryptLogo size="sm" className="self-center" />
@@ -127,7 +173,7 @@ export function VaultHeader({ initials, email }: VaultHeaderProps) {
           <button
             type="button"
             onClick={openPalette}
-            className="bg-secondary text-faint hover:text-foreground hover:border-ring/40 flex h-[38px] items-center gap-2.5 rounded-[10px] border px-3 transition-colors"
+            className="bg-secondary text-faint hover:text-foreground hover:border-ring/40 flex h-[38px] items-center gap-2.5 rounded-[10px] border px-3 transition-colors pointer-coarse:h-11"
           >
             <Search className="size-4" strokeWidth={1.6} aria-hidden="true" />
             <span className="sr-only text-[13px] sm:not-sr-only">Search</span>
@@ -139,7 +185,7 @@ export function VaultHeader({ initials, email }: VaultHeaderProps) {
             type="button"
             onClick={lock}
             title="Lock vault"
-            className="bg-secondary text-muted-foreground hover:text-foreground hover:border-ring/40 flex size-[38px] shrink-0 items-center justify-center rounded-[10px] border transition-colors"
+            className="bg-secondary text-muted-foreground hover:text-foreground hover:border-ring/40 flex size-[38px] shrink-0 items-center justify-center rounded-[10px] border transition-colors pointer-coarse:size-11"
           >
             <PadlockIcon className="size-[17px]" />
             <span className="sr-only">Lock vault</span>
@@ -148,8 +194,7 @@ export function VaultHeader({ initials, email }: VaultHeaderProps) {
         </div>
       </div>
 
-      {/* Phones: the tabs get their own row under the logo. */}
-      <NavLinks className="h-11 border-t sm:hidden" />
+      <BottomNav />
     </header>
   );
 }

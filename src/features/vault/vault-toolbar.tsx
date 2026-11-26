@@ -144,7 +144,8 @@ export function VaultToolbar({
         />
         <span className="sr-only">Filter favorites</span>
       </Button>
-      <div className="relative min-w-0 flex-1 basis-[calc(100%-3.25rem)] md:max-w-[33rem] md:basis-auto">
+      {/* Room for the star button: 38px, or 44px on touch screens, plus the 12px gap. */}
+      <div className="relative min-w-0 flex-1 basis-[calc(100%-3.25rem)] md:max-w-[33rem] md:basis-auto pointer-coarse:basis-[calc(100%-3.5rem)]">
         <Search
           className="text-faint pointer-events-none absolute top-1/2 left-[13px] size-4 -translate-y-1/2"
           strokeWidth={1.6}

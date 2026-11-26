@@ -103,6 +103,7 @@ The vault key exists only in this page's memory. It is never written to disk or 
 - **Export** — Settings → Export, built in the browser: an encrypted JSON file (`keycrypt-export` v2: Argon2id with the vault's parameters, 64 MiB / 3 iterations, + AES-256-GCM under a separate export password; older v1 files, PBKDF2 600k, still import), or a plain Bitwarden-format CSV after re-entering your account password
 - **Folders** — group items into folders (create, rename, delete, move, filter; the command palette finds items by folder and jumps to a folder). Folder names are encrypted in the browser with the vault key, bound to the user and folder id
 - **Browser extension (MVP)** — `extension/`: a Manifest V3 extension that unlocks the vault locally (same crypto module) and stays unlocked for a while (10 minutes by default; the key lives only in the background worker's memory), fills logins and authenticator codes for the current site, and can offer to save a newly submitted login (opt-in, encrypted in the extension, sent as ciphertext to `POST /api/ext/items`). See [extension/README.md](extension/README.md)
+- **Phones** — bottom tabs, 44px touch targets on touch screens, safe areas (notch, home indicator), full-screen item details with copy buttons in reach, and an offer to install the app (Share → Add to Home Screen on iOS). Checked by Playwright on an iPhone and a Pixel viewport (`e2e/mobile.spec.ts`). No native app or mobile autofill ([ADR 0002](docs/adr/0002-product-direction.md))
 - **Import** — Settings → Import from Bitwarden (JSON, password-protected JSON or CSV), KeePass / KeePassXC (`.kdbx`, KDBX 4 and 3.1, protected by a password), 1Password, LastPass and Chrome/Edge CSV, or a KeyCrypt encrypted export. Encrypted files are decrypted in the browser with their password ([ADR 0004](docs/adr/0004-encrypted-imports.md)). The file is parsed in the browser and never uploaded; a preview shows counts per type and skipped rows, then each item is encrypted in the browser and saved in batches of 50
 - **Trash** — deleting an item moves it to Trash (`/vault/trash`) for 30 days: restore it, or delete it forever. Trashed items are left out of the list, search, the command palette, vault health, exports and the extension, but still count toward the 5,000-item cap; the daily cron purges them after 30 days
 - **Favorites filter** — star items and filter to pinned items only
@@ -536,10 +537,9 @@ KeyCrypt is the verifiable, readable password manager for self-hosters and famil
 1. **An independent security review**, starting from the [review pack](docs/security-review.md).
 2. **Emergency access**: a trusted contact can request access after a waiting period you set
    (designed in [ADR 0005](docs/adr/0005-shared-vaults-and-emergency-access.md)).
-3. **Mobile web**: a vault that works well on phones, as a web app and PWA.
-4. **File attachments**: encrypted files attached to items. It needs blob storage, streaming
+3. **File attachments**: encrypted files attached to items. It needs blob storage, streaming
    encryption in the browser and per-user quotas.
-5. **More maintainers.**
+4. **More maintainers.**
 
 Not planned: native mobile apps and mobile autofill.
 

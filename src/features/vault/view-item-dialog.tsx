@@ -415,7 +415,7 @@ export function ViewItemDialog({
       <DialogContent
         showCloseButton={false}
         className={cn(
-          "bg-card top-0 right-0 left-auto block h-dvh w-full max-w-[min(420px,100%)] translate-x-0 translate-y-0 gap-0 overflow-y-auto rounded-none border-l p-0 ring-0 sm:max-w-[420px]",
+          "bg-card top-0 right-0 left-auto block h-dvh w-full max-w-[min(420px,100%)] translate-x-0 translate-y-0 gap-0 overflow-y-auto rounded-none border-l p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ring-0 sm:max-w-[420px]",
           "shadow-[-30px_0_60px_-30px_rgb(0_0_0/0.5)] duration-300",
           "data-open:slide-in-from-right data-closed:slide-out-to-right data-closed:zoom-out-100 data-open:zoom-in-100"
         )}

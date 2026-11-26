@@ -36,6 +36,29 @@ export default defineConfig({
     permissions: ["clipboard-read", "clipboard-write"],
   },
 
+  // Desktop runs every spec except the phone flows; the two phone projects run
+  // e2e/mobile.spec.ts on an iPhone and a Pixel viewport (touch, mobile UA). Both
+  // use Chromium, the only browser CI installs, so iPhone layout is checked but
+  // not WebKit itself.
+  projects: [
+    { name: "desktop", testIgnore: ["docker/**", "extension/**", "mobile.spec.ts"] },
+    {
+      name: "iphone",
+      testMatch: "mobile.spec.ts",
+      use: {
+        ...devices["iPhone 14"],
+        browserName: "chromium",
+        defaultBrowserType: "chromium",
+        permissions: ["clipboard-read", "clipboard-write"],
+      },
+    },
+    {
+      name: "pixel",
+      testMatch: "mobile.spec.ts",
+      use: { ...devices["Pixel 7"], permissions: ["clipboard-read", "clipboard-write"] },
+    },
+  ],
+
   webServer: {
     command: "pnpm prisma migrate deploy && pnpm build && pnpm start",
     url: `${baseURL}/auth/signin`,

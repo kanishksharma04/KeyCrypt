@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Fraunces, IBM_Plex_Mono, Inter } from "next/font/google";
 import "./globals.css";
@@ -34,6 +34,18 @@ const plexMono = IBM_Plex_Mono({
   display: "swap",
   weight: ["400", "500"],
 });
+
+// Phones: draw edge to edge (viewport-fit=cover); the header, the tab bar and the
+// item panel pad themselves with the safe-area insets (notch, home indicator).
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#faf8f3" },
+    { media: "(prefers-color-scheme: dark)", color: "#1c1a17" },
+  ],
+};
 
 export const metadata: Metadata = {
   title: {
@@ -79,7 +91,12 @@ export default async function RootLayout({
         <ThemeProvider nonce={nonce}>
           <DemoBanner />
           {children}
-          <Toaster richColors position="bottom-right" />
+          <Toaster
+            richColors
+            position="bottom-right"
+            // Phones: above the vault's bottom tabs and the home indicator.
+            mobileOffset={{ bottom: "calc(4.5rem + env(safe-area-inset-bottom))" }}
+          />
           <ServiceWorkerRegistration />
         </ThemeProvider>
       </body>

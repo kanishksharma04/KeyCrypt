@@ -349,3 +349,18 @@ html [data-sonner-toaster][data-sonner-theme="light"] {
   --warning-text: hsl(31, 92%, 30%);
   --error-text: hsl(360, 100%, 38%);
 }
+
+/*
+ * Phones: sonner 2.0.7 gives its toaster `width: 100%` together with left and
+ * right offsets, so it sticks out past the right edge by the offset and widens
+ * the page (sideways scrolling, and full-width panels grow with it). Let the
+ * offsets set the width, and the toasts fill it.
+ */
+@media (max-width: 600px) {
+  [data-sonner-toaster] {
+    width: auto !important;
+  }
+  [data-sonner-toaster] [data-sonner-toast] {
+    width: 100% !important;
+  }
+}

@@ -26,9 +26,10 @@ Be clear about these before moving your main vault:
   yet.
 - **Not multi-maintainer.** One person maintains it. There's no security team and no
   on-call rotation, and response targets in [SECURITY.md](../SECURITY.md) are best effort.
-- **No native mobile apps, and none planned.** It's a web app (installable as a PWA, with a
-  read-only offline copy) plus a browser extension for Chrome and Firefox. There are no iOS or
-  Android apps and no mobile autofill (see [ADR 0002](adr/0002-product-direction.md)).
+- **No native mobile apps, and none planned.** It's a web app made for phones too (bottom
+  tabs, touch-sized controls, full-screen item details, an install prompt; installable as a PWA
+  with a read-only offline copy) plus a browser extension for Chrome and Firefox. There are no iOS
+  or Android apps and no mobile autofill (see [ADR 0002](adr/0002-product-direction.md)).
 - **No organisations or emergency access yet.** Families can share vaults with owner, editor and
   viewer roles, and single items can be shared read-only. There's no SSO, emergency access or
   file attachments, and removing someone from a shared vault doesn't re-key it.
@@ -90,10 +91,8 @@ independent audit, self-hosting and families, and doesn't build native apps. Rou
 2. **Emergency access**: a trusted contact can request access after a waiting period (designed in
    [ADR 0005](adr/0005-shared-vaults-and-emergency-access.md)). Shared family vaults, the
    operator page and encrypted imports are built.
-3. **Mobile web**: a vault that works well on phones (navigation, touch targets, an install
-   prompt) as a web app and PWA.
-4. **File attachments**: encrypted files on items, with streaming encryption and quotas.
-5. **More maintainers**, so security reports and releases don't depend on one person.
+3. **File attachments**: encrypted files on items, with streaming encryption and quotas.
+4. **More maintainers**, so security reports and releases don't depend on one person.
 
 Not planned: native mobile apps and mobile autofill. Storing passkeys for websites (as a passkey
 provider in the browser extension) is not on the roadmap for now and may be reconsidered after the
