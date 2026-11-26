@@ -2,7 +2,7 @@
 // unit-tested without Auth.js.
 
 /** Need a session; signed-out visitors are sent to sign in. */
-export const PROTECTED_PREFIXES = ["/vault"];
+export const PROTECTED_PREFIXES = ["/vault", "/admin"];
 
 /** Only for signed-out visitors; signed-in users are sent to their vault. */
 export const AUTH_ONLY_PREFIXES = ["/auth/signin", "/auth/signup"];

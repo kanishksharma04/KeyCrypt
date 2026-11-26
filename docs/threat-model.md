@@ -199,6 +199,18 @@ wrapIv + "|" + ephemeral SPKI` with the owner's signing key, and `SharedItem.sig
   `vault.share.revoked`, `vault.share.removed`). Sharing events go only in the acting user's
   activity log, because log entries carry the acting request's IP and browser.
 
+### Operators (/admin)
+
+`src/server/admin-actions.ts`, `src/app/admin/page.tsx`. Accounts listed in `ADMIN_EMAILS` can
+open `/admin` after a recent account-password confirmation (`requireRecentReauth`); everyone else
+gets a 404. It shows account records only (email, name, sign-up date, verified, disabled, whether a
+vault exists), counts, which optional services are configured (names and states, never values) and
+the last run of the daily job. An operator can **disable** an account (`User.disabledAt`: password
+and passkey sign-in refused, `tokenVersion` bumped, and the session check rejects disabled
+accounts) and re-enable it; not their own. Each change is logged as `admin.user.disabled` /
+`admin.user.enabled` in the operator's activity log. This adds no new access to vault data: an
+operator already controls the server and database, and vaults stay end-to-end encrypted.
+
 ### Vault integrity (manifest)
 
 `src/lib/crypto/manifest.ts`, `src/features/vault/vault-manifest.ts`, `src/server/manifest.ts`;

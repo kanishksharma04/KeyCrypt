@@ -449,3 +449,11 @@ export const emailChangeRequestInput = z.object({ newEmail: emailSchema }).stric
 export const emailChangeConfirmInput = z
   .object({ userId: userIdSchema, email: emailSchema, token: tokenSchema })
   .strict();
+
+// ─── Operator admin page (src/server/admin-actions.ts) ──────────────────────
+
+export const adminSetDisabledInput = z.object({ userId: userIdSchema, disabled: z.boolean() });
+
+export const adminFindUserInput = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+});

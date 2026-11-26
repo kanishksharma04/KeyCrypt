@@ -130,7 +130,9 @@ export default function PrivacyPage() {
           the ones needed to keep you signed in and to confirm sensitive actions. Your theme choice
           is stored in your browser. Errors that happen in your browser are never reported anywhere,
           since they could contain decrypted data. Emails (address verification and password resets)
-          are sent through the operator&apos;s email provider, which sees your email address.
+          are sent through the operator&apos;s email provider, which sees your email address. The
+          operator can also see your account&apos;s email, name and sign-up date on the admin page,
+          and can disable your account; they can&apos;t see your vault.
         </p>
       </LegalSection>
 

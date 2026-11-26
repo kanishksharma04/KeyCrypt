@@ -114,6 +114,11 @@ and decryption happens in the browser.
   `writeWithManifest` (`src/server/manifest.ts`, Serializable, counter check → `VAULT_CHANGED_ERROR`,
   one retry); the extension sends it too. The vault and Trash pages check their rows
   (`VaultIntegrity`); trust on first use for vaults without one.
+- **Operators** (`/admin`, `src/server/admin-actions.ts`): accounts in `ADMIN_EMAILS` (validated
+  env), after `requireRecentReauth`; others get "Not found". Account records and config health
+  only, never vault data. Disabling sets `User.disabledAt` (sign-in refused with
+  `ACCOUNT_DISABLED`, `tokenVersion` bumped, session check fails); audit `admin.user.disabled` /
+  `admin.user.enabled` in the operator's log. The daily cron records `system.cron.prune` runs.
 - Item types (`VaultItemType`): LOGIN, SECURE_NOTE, API_KEY, WIFI_PASSWORD, OTP_SECRET, SSH_KEY,
   PAYMENT_CARD, IDENTITY. SSH fingerprints are computed in the browser (`sshKeyFingerprint`,
   `src/lib/crypto/ssh.ts`, also on import); a card's brand comes from its number

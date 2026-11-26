@@ -61,6 +61,8 @@ export default defineConfig({
       // Log emails instead of sending them (no SMTP here), so email change works;
       // tests read the token from the database (src/lib/email.ts).
       E2E_EMAIL_LOG: "1",
+      // The operator for e2e/admin.spec.ts.
+      ADMIN_EMAILS: "e2e-admin@test.local",
       // Never a developer's real Upstash store from .env (next start loads .env, but
       // doesn't override variables that are already set).
       UPSTASH_REDIS_REST_URL: "",

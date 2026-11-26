@@ -30,11 +30,12 @@ export async function checkTokenVersion(token: JWT, now = Date.now()): Promise<J
 
   const user = await db.user.findUnique({
     where: { id: token.sub },
-    select: { tokenVersion: true },
+    select: { tokenVersion: true, disabledAt: true },
   });
   // Tokens issued before versioning existed carry no version; treat them as 0
-  // so they survive until the first revocation, which then ends them.
-  if (!user || user.tokenVersion !== (token.tokenVersion ?? 0)) return null;
+  // so they survive until the first revocation, which then ends them. A
+  // disabled account (/admin) has no valid session either.
+  if (!user || user.disabledAt || user.tokenVersion !== (token.tokenVersion ?? 0)) return null;
 
   return { ...token, verCheckedAt: now };
 }

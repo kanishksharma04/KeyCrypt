@@ -55,6 +55,10 @@ export function SignInForm({ notice, allowSignUp = true }: SignInFormProps = {})
           setCode("");
         } else if (result.code === "RATE_LIMITED") {
           setServerError("Too many attempts. Try again in 15 minutes.");
+        } else if (result.code === "ACCOUNT_DISABLED") {
+          setServerError(
+            "This account has been disabled. Contact whoever runs this KeyCrypt server."
+          );
         } else if (result.code === "EMAIL_NOT_VERIFIED") {
           setServerError("Please verify your email before signing in.");
         } else {

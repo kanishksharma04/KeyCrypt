@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { adminEmailsProblem } from "@/lib/admin";
 
 // Validate required server-side environment variables at startup.
 // Import this module in the root layout so errors surface immediately,
@@ -22,6 +23,13 @@ const schema = z
     DEMO_MODE: z.enum(["0", "1", "true", "false"]).optional(),
     // Who may sign up (src/lib/signups.ts). Default "open".
     SIGNUPS: z.enum(["open", "invite", "closed"]).optional(),
+    // Operators who may open /admin (src/lib/admin.ts): comma-separated emails.
+    ADMIN_EMAILS: z
+      .string()
+      .refine((v) => adminEmailsProblem(v) === null, {
+        message: "ADMIN_EMAILS must be a comma-separated list of email addresses",
+      })
+      .optional(),
     // Required when SIGNUPS=invite.
     SIGNUP_INVITE_CODE: z
       .string()

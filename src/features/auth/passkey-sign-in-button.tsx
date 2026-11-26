@@ -44,7 +44,9 @@ export function PasskeySignInButton({ onError }: { onError: (message: string) =>
         onError(
           result.code === "RATE_LIMITED"
             ? "Too many attempts. Try again in 15 minutes."
-            : "That passkey couldn't sign you in."
+            : result.code === "ACCOUNT_DISABLED"
+              ? "This account has been disabled. Contact whoever runs this KeyCrypt server."
+              : "That passkey couldn't sign you in."
         );
         return;
       }

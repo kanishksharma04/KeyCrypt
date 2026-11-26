@@ -193,6 +193,7 @@ All settings go in `.env`. After changing one, run `docker compose up -d --wait`
 | `TRUSTED_IP_HEADER`                                              | behind a proxy | The one header your proxy overwrites with the client IP, e.g. `x-real-ip` (section 3).                                                                                    |
 | `SIGNUPS`                                                        | no             | `open` (default): anyone can sign up. `invite`: only with `SIGNUP_INVITE_CODE`. `closed`: nobody new; existing accounts keep working. Any other value counts as `closed`. |
 | `SIGNUP_INVITE_CODE`                                             | with `invite`  | The code people enter to sign up, at least 12 characters (`openssl rand -base64 15`). Change it to stop old invitations working.                                          |
+| `ADMIN_EMAILS`                                                   | no             | Your own account's email (comma-separate several): lets it open `/admin` to see accounts and configuration health and disable accounts, after confirming its password.    |
 | `TOTP_ENCRYPTION_KEY`                                            | no             | Enables two-factor sign-in: 32 random bytes, base64. Keep it with your backups: changing or losing it breaks existing 2FA codes (backup codes still work).                |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | no             | Email verification and password reset. Without SMTP, new accounts are verified automatically and "Forgot password" can't send anything.                                   |
 | `OPERATOR_CONTACT`                                               | no             | How to reach you (email or `https://` URL), shown on `/privacy` and `/terms`.                                                                                             |
@@ -204,6 +205,17 @@ All settings go in `.env`. After changing one, run `docker compose up -d --wait`
 
 When the app starts, it logs any missing or malformed setting by name, never its value:
 `docker compose logs app | head -20`. A malformed required setting stops it from starting.
+
+### The admin page
+
+Set `ADMIN_EMAILS` to your account's email, sign in, and open `/admin` (also linked from
+Settings → Operator). After confirming your account password you can see how many accounts there
+are and who signed up recently, find an account by email and **disable** it (it can't sign in,
+and its sessions end within a minute; its vault is kept) or re-enable it, and check which optional
+services are configured and when the daily cleanup job last ran. Vault contents never appear
+there: they're encrypted in each user's browser. Each change is recorded in your own activity log.
+Sign-ups and the invite code stay environment settings (`SIGNUPS`, `SIGNUP_INVITE_CODE`): change
+them and restart.
 
 ## 5. Scheduled jobs
 

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { auditRetentionCutoff, pruneAuditLog } from "@/lib/audit";
-import { isAuthorizedCronRequest } from "@/lib/cron-auth";
+import { CRON_RUN_ACTION, isAuthorizedCronRequest } from "@/lib/cron-auth";
 import { purgeExpiredTrash } from "@/lib/trash";
+import { db } from "@/lib/db";
 
 // Daily job (vercel.json, 03:17 UTC): deletes every user's activity-log entries
 // older than AUDIT_RETENTION_DAYS, and items in Trash for longer than
@@ -20,6 +21,10 @@ export async function GET(request: Request) {
   const now = new Date();
   const deleted = await pruneAuditLog(now);
   const purgedItems = await purgeExpiredTrash(now);
+  // Not tied to a user (never shown in anyone's activity); /admin shows the last run.
+  await db.auditLog.create({
+    data: { action: CRON_RUN_ACTION, metadata: { deleted, purgedItems } },
+  });
   return NextResponse.json({
     deleted,
     before: auditRetentionCutoff(now).toISOString(),

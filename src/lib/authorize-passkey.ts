@@ -1,5 +1,6 @@
 import { CredentialsSignin, type User } from "next-auth";
 import { db } from "@/lib/db";
+import { AccountDisabledError } from "@/lib/authorize-credentials";
 import { getClientIp } from "@/lib/client-ip";
 import { rateLimiters } from "@/lib/rate-limit";
 import { verifySignIn } from "@/lib/webauthn";
@@ -43,10 +44,19 @@ export async function authorizePasskey(
 
   const user = await db.user.findUnique({
     where: { id: result.userId },
-    select: { id: true, email: true, name: true, tokenVersion: true, emailVerified: true },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      tokenVersion: true,
+      emailVerified: true,
+      disabledAt: true,
+    },
   });
   // Passkeys are added while signed in, so the email was verified then; check anyway.
   if (!user?.emailVerified) throw new PasskeyInvalidError();
+  // An operator disabled the account (/admin).
+  if (user.disabledAt) throw new AccountDisabledError();
 
   return { id: user.id, email: user.email, name: user.name, tokenVersion: user.tokenVersion };
 }

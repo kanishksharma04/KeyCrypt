@@ -24,6 +24,11 @@ export class RateLimitedError extends CredentialsSignin {
   code = "RATE_LIMITED" as const;
 }
 
+/** Password was right, but an operator disabled the account (/admin). */
+export class AccountDisabledError extends CredentialsSignin {
+  code = "ACCOUNT_DISABLED" as const;
+}
+
 /** Password was right; two-factor sign-in is on and no code was sent. */
 export class TotpRequiredError extends CredentialsSignin {
   code = "TOTP_REQUIRED" as const;
@@ -65,6 +70,7 @@ export async function authorizeCredentials(
       passwordHash: true,
       emailVerified: true,
       tokenVersion: true,
+      disabledAt: true,
       totpEnabledAt: true,
       totpSecretEnc: true,
       totpBackupCodes: true,
@@ -80,6 +86,9 @@ export async function authorizeCredentials(
 
   const valid = await verifyPassword(password, user.passwordHash);
   if (!valid) return null;
+
+  // Only after the password is verified, so it doesn't reveal which accounts are disabled.
+  if (user.disabledAt) throw new AccountDisabledError();
 
   if (!user.emailVerified) {
     const smtpConfigured = process.env.NODE_ENV !== "production" || !!process.env.SMTP_HOST;

@@ -52,6 +52,13 @@ const RULES = {
   SIGNUPS: (v) =>
     ["open", "invite", "closed"].includes(v) ? null : 'must be "open", "invite" or "closed"',
   SIGNUP_INVITE_CODE: (v) => (v.length >= 12 ? null : "must be at least 12 characters"),
+  ADMIN_EMAILS: (v) =>
+    v
+      .split(",")
+      .map((e) => e.trim())
+      .every((e) => !e || /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(e))
+      ? null
+      : "must be a comma-separated list of email addresses",
   TOTP_ENCRYPTION_KEY: (v) =>
     Buffer.from(v, "base64").byteLength === 32 ? null : "must be 32 random bytes, base64-encoded",
 };

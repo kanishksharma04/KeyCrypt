@@ -18,6 +18,8 @@ import { getVaultUnlockKeysAction } from "@/server/vault-unlock-key-actions";
 import { PasskeySettings } from "@/features/vault/passkey-settings";
 import { getSharingKeyPairAction } from "@/server/sharing-actions";
 import { SharingSettings } from "@/features/vault/sharing-settings";
+import { isAdminAction } from "@/server/admin-actions";
+import Link from "next/link";
 import { FEEDBACK_URL } from "@/lib/project-links";
 import { ChangeEmailForm } from "@/features/vault/change-email-form";
 
@@ -30,6 +32,7 @@ export default async function SettingsPage() {
   const passkeys = await listPasskeysAction();
   const unlockKeys = await getVaultUnlockKeysAction();
   const sharingKey = await getSharingKeyPairAction();
+  const isAdmin = await isAdminAction();
   const vaultMeta = await db.vaultMeta.findUnique({
     where: { userId: session.user.id },
     select: { recoveryCreatedAt: true },
@@ -194,6 +197,21 @@ export default async function SettingsPage() {
           <RecentActivity entries={"error" in activity ? [] : activity} />
         </div>
       </section>
+
+      {isAdmin && (
+        <section aria-labelledby="operator-heading" className="mb-10">
+          <h2 id="operator-heading" className="mb-1 text-base font-semibold">
+            Operator
+          </h2>
+          <p className="text-muted-foreground mb-2 text-sm">
+            You run this KeyCrypt server. See accounts and configuration health, and disable
+            accounts.
+          </p>
+          <Link href="/admin" className="text-sm font-medium underline underline-offset-4">
+            Open the admin page
+          </Link>
+        </section>
+      )}
 
       {/* Feedback */}
       <section aria-labelledby="feedback-heading" className="mb-10">

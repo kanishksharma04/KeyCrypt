@@ -54,7 +54,10 @@ describe("GET /api/cron/prune-audit", () => {
       (await db.auditLog.findMany({ where: { userId: alice.id } })).map((e) => e.action)
     ).toEqual(["vault.export"]);
     expect(await db.auditLog.count({ where: { userId: bob.id } })).toBe(1);
-    expect(await db.auditLog.count({ where: { userId: null } })).toBe(0);
+    // The only entry without a user left is the record of this run (shown on /admin).
+    expect(
+      (await db.auditLog.findMany({ where: { userId: null } })).map((e) => [e.action, e.metadata])
+    ).toEqual([["system.cron.prune", { deleted: 3, purgedItems: 0 }]]);
 
     // Running it again finds nothing more to delete.
     const again = (await (await GET(request(`Bearer ${SECRET}`))).json()) as { deleted: number };

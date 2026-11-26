@@ -23,6 +23,9 @@ model User {
   // Incremented to revoke every JWT session (sign out all devices, password
   // reset). Tokens carry the version they were issued with; see src/lib/session-version.ts.
   tokenVersion    Int       @default(0)
+  // Set by an operator on /admin: the account can't sign in (password or
+  // passkey) and its sessions end. Null = active. The vault itself is untouched.
+  disabledAt      DateTime?
   // Two-factor sign-in (TOTP). Protects the ACCOUNT, not the vault:
   // totpSecretEnc is the TOTP secret encrypted on the server (AES-256-GCM,
   // TOTP_ENCRYPTION_KEY). Set but totpEnabledAt null = setup not yet confirmed.

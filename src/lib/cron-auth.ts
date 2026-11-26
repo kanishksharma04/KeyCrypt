@@ -22,3 +22,6 @@ export function isAuthorizedCronRequest(
     .digest();
   return timingSafeEqual(expected, actual);
 }
+
+/** Activity-log action recording each run of the daily job (no user; shown on /admin). */
+export const CRON_RUN_ACTION = "system.cron.prune";
