@@ -7,7 +7,11 @@ run every test. The [threat model](threat-model.md) is the longer reference; thi
 it rather than repeating it.
 
 KeyCrypt has **not** had an independent audit yet. Findings go through
-[SECURITY.md](../SECURITY.md) (GitHub private vulnerability reporting).
+[SECURITY.md](../SECURITY.md) (GitHub private vulnerability reporting). The request for proposals
+for that audit, with the commit to review, is [docs/audit/request-for-proposals.md](audit/request-for-proposals.md).
+
+Last refreshed 26 November 2026, for commit `1588c17` (passkeys and PRF unlock, signed shares,
+vault-key rotation and the vault manifest included).
 
 ## Contents
 
@@ -26,12 +30,13 @@ KeyCrypt has **not** had an independent audit yet. Findings go through
 | Area              | Files                                                                                                                                                                                      | Why it matters                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | Crypto primitives | `src/lib/crypto/*` (public API: `index.ts`)                                                                                                                                                | Every key derivation, wrap, encryption and AAD lives here. Nothing else may implement crypto.        |
-| Browser flows     | `src/features/vault/vault-crypto.ts` (setup, unlock, v1→v2 upgrade, recovery), `change-master-password.ts`, `passkey-unlock.ts`, `sharing.ts`                                              | Where keys are derived, unwrapped and re-wrapped, and where extractable copies briefly exist.        |
+| Browser flows     | `src/features/vault/vault-crypto.ts` (setup, unlock, v1→v2 upgrade, recovery), `change-master-password.ts`, `passkey-unlock.ts`, `sharing.ts`, `rotate-vault-key.ts`                       | Where keys are derived, unwrapped and re-wrapped, and where extractable copies briefly exist.        |
+| Vault manifest    | `src/lib/crypto/manifest.ts`, `src/features/vault/vault-manifest.ts`, `vault-writes.ts`, `vault-integrity.tsx`, `src/server/manifest.ts`                                                   | Detects withheld, rolled-back and changed items ([ADR 0003](adr/0003-vault-integrity.md)).           |
 | Payload modules   | `src/features/vault/item-payload.ts` (`sealItem`/`openItem`), `folder-payload.ts` (`sealFolderName`), `src/features/vault/import/seal.ts`                                                  | The plaintext envelopes and which AAD each ciphertext is bound to.                                   |
 | Key in memory     | `src/lib/crypto/vault-key.ts`, `src/providers/vault-lock-provider.tsx`, `src/lib/vault-lock.ts`                                                                                            | Non-extractable vault key, auto-lock.                                                                |
 | Server actions    | `src/server/*.ts` (`"use server"`), schemas in `src/schemas/server.ts` and `src/schemas/auth.ts`                                                                                           | Must accept and return ciphertext only, scope every query by the session user, validate every input. |
 | Auth              | `src/lib/auth.ts`, `auth.config.ts`, `authorize-credentials.ts`, `authorize-passkey.ts`, `webauthn.ts`, `two-factor.ts`, `reauth.ts`, `session-version.ts`, `password.ts`, `rate-limit.ts` | Protects the account (not the vault). A bypass gives ciphertext and metadata, not plaintext.         |
-| Extension API     | `src/app/api/ext/items/route.ts`, `src/app/api/ext/vault-meta/route.ts`, `extension/src/*`                                                                                                 | Same crypto (`keycrypt/crypto` = `src/lib/crypto/index.ts`), session cookie, CSRF checks.            |
+| Extension API     | `src/app/api/ext/items/route.ts`, `vault-meta/route.ts`, `manifest/route.ts`, `extension/src/*`                                                                                            | Same crypto (`keycrypt/crypto` = `src/lib/crypto/index.ts`), session cookie, CSRF checks.            |
 | Headers and CSP   | `src/proxy.ts` (`buildCsp`), `next.config.ts`                                                                                                                                              | The main defence against injected script is the CSP; see [§7](#csp).                                 |
 | Offline copy      | `src/features/vault/offline-cache.ts`, `public/sw.js`                                                                                                                                      | Encrypted vault persisted in IndexedDB.                                                              |
 
@@ -98,19 +103,30 @@ These must hold everywhere. A counterexample to any of them is a finding.
    encryption anywhere in the app (the vectors fix IVs only to make outputs reproducible).
 5. In memory, the vault key is always a **non-extractable** `CryptoKey`. An extractable copy
    exists only briefly, to re-wrap it (master-password change, recovery key, passkey
-   enrolment, v1→v2 upgrade), and is never stored.
+   enrolment, v1→v2 upgrade, and the new key during key rotation), and is never stored.
 
 **Binding (AAD)**
 
 6. Every item ciphertext is bound to `kc:v2|<userId>|<itemId>|<type>`, every folder name to
    `kc:v2-folder|<userId>|<folderId>`, and every share (ciphertext and wrapped item key) to
    `kc:v2-share|<shareId>|<ownerId>|<recipientId>|<type>`. The sharing private key is bound to
-   `kc:v2-sharing-key|<userId>`. Ids are generated in the browser before encryption, so a server
-   can't choose them after the fact, and AAD components may not contain `|`.
+   `kc:v2-sharing-key|<userId>`, the signing private key to `kc:v2-signing-key|<userId>`, and the
+   vault manifest to `kc:v2-manifest|<userId>|<counter>`. Ids are generated in the browser before
+   encryption, so a server can't choose them after the fact, and AAD components may not contain `|`.
 7. Each KEK has its own domain-separated derivation: Argon2id for the master password;
    HKDF-SHA-256 with distinct salts and info labels for the recovery key (`keycrypt:recovery…`),
    passkey PRF (`keycrypt:prf…`) and sharing (`keycrypt:share…`). KEKs can only wrap and unwrap
    keys (`wrapKey`/`unwrapKey`), never encrypt data.
+
+**Authenticity beyond confidentiality**
+
+- A share is signed by its owner (ECDSA P-256, SHA-256) over
+  `kc:v2-share-sig|<share AAD>|<hex SHA-256(ciphertext)>|<iv>|<wrappedKey>|<wrapIv>|<ephemeral SPKI>`;
+  the recipient's browser verifies it with the owner's signing public key before showing
+  "Verified sender".
+- Every item or folder write carries the next vault manifest; the server stores it only if its
+  counter equals the counter the browser built on (Serializable transaction). The browser checks
+  the rows each page shows against the manifest and the highest counter it has seen.
 
 **Untrusted server input**
 
@@ -149,12 +165,15 @@ These must hold everywhere. A counterexample to any of them is a finding.
    (each wrap: fresh 12-byte IV, no AAD; stored as wrappedKey + iv)       │              ▼
                                                                               items, folder names,
                                                                               verification blob,
-                                                                              sharing private key
+                                                                              sharing + signing
+                                                                              private keys,
+                                                                              vault manifest
 
  sharing (owner → recipient):
    item key (random, per share) ── encrypts ──► { name, secret }               AAD kc:v2-share|…
    ECDH P-256(ephemeral private, recipient public) ─HKDF-SHA-256─► share KEK ─AES-GCM wrap─► item key
      salt "keycrypt:share:v1", info "keycrypt:share-kek:v1|<shareId>|<recipientId>|<ephemeral SPKI>|<recipient SPKI>"
+   owner's ECDSA P-256 signing key ── signs ──► the share (see §3), checked by the recipient
 
  export file:   export password ─Argon2id(fresh salt)─► export key ─AES-GCM─► JSON(payload)
  crypto v1 (read only, upgraded on unlock): vault key = PBKDF2-SHA-256(master password, salt, 600 000)
@@ -215,7 +234,41 @@ owner: lookupShareRecipientAction(email) → recipient id + public SPKI (opted-i
        sealShare: item key, ephemeral ECDH, HKDF, two AES-GCM operations (see §4)
        shareItemAction(shareId, itemId, recipientId, type, ciphertext, iv, ephemeral SPKI,
                        wrapped key, wrap iv) — owner's own live item; replaces an earlier copy
+owner (needs sharing on): signShare with the signing private key (unwrapped with the vault key);
+       the server re-verifies the signature, only to keep unverifiable shares out
 recipient: listSharedWithMeAction → unwrap private key with the vault key → openShare
+           → verifyShareSignature with the owner's signing public key → "Verified sender" or a warning
+fingerprints: SHA-256(encryption SPKI ‖ signing SPKI), compared out of band
+```
+
+### Vault-key rotation
+
+```
+browser: master password → KEK → old vault key (verified with the verifier)
+         new vault key (random, extractable for this flow only)
+         every item (Trash included) and folder name: open with old key → seal with new key, same AAD
+         sharing + signing private keys: decrypt with old → encrypt with new, same AAD
+         new master-password wrap (same KEK), NEW recovery key + wrap, new verifier
+         vault manifest: opened with the old key, item hashes replaced, sealed under the new key
+rotateVaultKeyAction (recent account-password confirmation) ── one Serializable transaction:
+         requires the current wrapped key and EXACTLY the current item and folder sets, writes
+         everything, deletes every passkey-unlock wrap, commits the manifest; audit vault.key.rotated
+other tabs in this browser lock (BroadcastChannel, no key material)
+```
+
+### Vault manifest
+
+```
+every write (web app, import, extension, rotation):
+  browser: current manifest (opened with the vault key) → apply the change → counter + 1
+           → AES-GCM(vaultKey, fresh iv, canonical JSON, AAD kc:v2-manifest|user|counter)
+  server:  write + manifest in one Serializable transaction, only if stored counter = expected;
+           otherwise VAULT_CHANGED_ERROR, and the browser reloads and retries once
+every load of the vault list / Trash:
+  browser: open the stored manifest; compare item hashes (SHA-256 of iv|ciphertext, 16 bytes),
+           type, folder, favourite, Trash state and folder ids with the rows shown; warn on any
+           difference; warn if the counter is lower than the highest this browser has seen
+vaults without one: built from the server's rows on the next load (trust on first use)
 ```
 
 ### Export and import
@@ -235,7 +288,8 @@ extension popup ─master password─► background worker (in memory only, up t
 GET  /api/ext/vault-meta   (session cookie) → unlock metadata, ciphertext only
 GET  /api/ext/items        (session cookie) → item ciphertext rows
 POST /api/ext/items        (session cookie, JSON only, refuses web-page origins) → new login,
-                            sealed in the extension
+                            sealed in the extension, with the next vault manifest
+GET  /api/ext/manifest     (session cookie) → manifest ciphertext and counter, for that update
 ```
 
 ## 6. Formats and test vectors
@@ -253,6 +307,9 @@ and gives the expected output of each construction:
 | `passkeyPrf`        | PRF input = SHA-256(label); HKDF-SHA-256 KEK from the PRF output; AES-GCM wrap                         |
 | `exportV2`          | Argon2id key from the export password; the complete `keycrypt-export` v2 file                          |
 | `sharing`           | ECDH shared secret, HKDF info string, KEK, AAD, ciphertext and wrapped item key, recipient fingerprint |
+| `rotation`          | A second vault key under the same KEK; the item re-sealed with the same AAD; the sharing key moved     |
+| `shareSignature`    | The exact signed message, a published ECDSA signature, the stored signing key, two-key fingerprint     |
+| `manifest`          | Item hash input and output, manifest AAD, canonical plaintext and its AES-GCM ciphertext               |
 
 Encodings: hex for raw bytes, standard base64 with padding for everything KeyCrypt stores, UTF-8
 for strings. AES-GCM outputs are `ciphertext || 16-byte tag`. JSON plaintexts are given as the
@@ -264,7 +321,8 @@ reference implementation that imports nothing from `src/` (Web Crypto and hash-w
 [`src/lib/crypto/__tests__/vectors.test.ts`](../src/lib/crypto/__tests__/vectors.test.ts) checks
 that the reference still produces the file exactly, and that the app's own code opens every
 vector: it unwraps the vault key from the master password, recovery key and PRF output, decrypts
-the item, folder and export, checks the AAD strings and opens the share. Regenerate with
+the item, folder and export, checks the AAD strings, opens the share, verifies the share
+signature, follows a rotation and opens the manifest. Regenerate with
 `node scripts/generate-test-vectors.mjs`; a change to the file means a format change, which
 would break existing vaults.
 
@@ -353,3 +411,11 @@ Accepted and documented in the threat model's
   in `style-src` exploitable?
 - Does the v1→v2 upgrade, the master-password change or the recovery flow ever leave a vault with
   a wrapped key that no longer matches its items?
+- Rotation: can any ciphertext written after a rotation be opened with the old key, an old
+  recovery key, an old passkey-unlock wrap or an old offline copy? Can a stale tab or the
+  extension write under the old key, and is that caught?
+- Signed shares: is the signed message unambiguous and does it cover everything the recipient
+  decrypts? Can a server make a share it created, or changed, show as "Verified sender" without
+  substituting the owner's signing key?
+- Vault manifest: can the server hide, roll back or change an item, or reorder writes, without a
+  warning on the next load (outside the limits in ADR 0003)? Is the counter check race-free?
