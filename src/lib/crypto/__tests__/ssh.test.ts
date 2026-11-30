@@ -34,24 +34,37 @@ const text = (s: string) => new TextEncoder().encode(s);
  * (always unencrypted) header is read.
  */
 function opensshPrivateKey(publicBlob: Uint8Array, cipher = "none", kdf = "none"): string {
-  const parts = [
-    text("openssh-key-v1\0"),
-    sshString(text(cipher)),
-    sshString(text(kdf)),
-    sshString(kdf === "none" ? new Uint8Array() : new Uint8Array(24)),
-    new Uint8Array([0, 0, 0, 1]),
-    sshString(publicBlob),
-    sshString(new Uint8Array(64)),
-  ];
+  return pem(
+    concat(
+      text("openssh-key-v1\0"),
+      sshString(text(cipher)),
+      sshString(text(kdf)),
+      sshString(kdf === "none" ? new Uint8Array() : new Uint8Array(24)),
+      new Uint8Array([0, 0, 0, 1]),
+      sshString(publicBlob),
+      sshString(new Uint8Array(64))
+    )
+  );
+}
+
+function concat(...parts: Uint8Array[]): Uint8Array {
   const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let offset = 0;
   for (const p of parts) {
     all.set(p, offset);
     offset += p.length;
   }
-  const b64 = toBase64(all).replace(/.{70}/g, "$&\n");
+  return all;
+}
+
+function pem(bytes: Uint8Array): string {
+  const b64 = toBase64(bytes).replace(/.{70}/g, "$&\n");
   return `-----BEGIN OPENSSH PRIVATE KEY-----\n${b64}\n-----END OPENSSH PRIVATE KEY-----\n`;
 }
+
+/** A public key line "<type> <base64 blob>" with the blob built from raw fields. */
+const keyLine = (type: string, ...fields: Uint8Array[]) =>
+  `${type} ${toBase64(concat(sshString(text(type)), ...fields.map(sshString)))}`;
 
 const blobOf = (pub: string) => fromBase64(pub.split(" ")[1]!);
 
@@ -75,6 +88,24 @@ describe("sshKeyFingerprint", () => {
       `ssh-ed25519 ${RSA.pub.split(" ")[1]}`,
       // Truncated blob.
       `ssh-ed25519 ${ED25519.pub.split(" ")[1]!.slice(0, 20)}`,
+    ]) {
+      await expect(sshKeyFingerprint(bad)).rejects.toBeInstanceOf(SshKeyFormatError);
+    }
+  });
+
+  it("rejects malformed key blobs", async () => {
+    const key32 = new Uint8Array(32).fill(7);
+    // Sanity check: the hand-built blob is accepted when well formed.
+    expect(parseSshPublicKey(keyLine("ssh-ed25519", key32)).type).toBe("ssh-ed25519");
+    for (const bad of [
+      // The line type is known but the blob's type isn't.
+      `ssh-ed25519 ${toBase64(concat(sshString(text("ssh-foo")), sshString(key32)))}`,
+      // An empty field.
+      keyLine("ssh-rsa", text("e"), new Uint8Array()),
+      // An ed25519 key that isn't 32 bytes.
+      keyLine("ssh-ed25519", new Uint8Array(31)),
+      // Trailing bytes after the last field.
+      `ssh-ed25519 ${toBase64(concat(sshString(text("ssh-ed25519")), sshString(key32), new Uint8Array([0])))}`,
     ]) {
       await expect(sshKeyFingerprint(bad)).rejects.toBeInstanceOf(SshKeyFormatError);
     }
@@ -116,5 +147,22 @@ describe("sshPublicKeyFromPrivateKey", () => {
     // A public key cut short inside the header.
     const cut = blobOf(ED25519.pub).slice(0, 30);
     expect(sshPublicKeyFromPrivateKey(opensshPrivateKey(cut))).toBeNull();
+  });
+
+  it("returns null when the header ends early or holds no keys", () => {
+    const header = concat(
+      text("openssh-key-v1\0"),
+      sshString(text("none")),
+      sshString(text("none")),
+      sshString(new Uint8Array())
+    );
+    // Cut off before the key count.
+    expect(sshPublicKeyFromPrivateKey(pem(concat(header, new Uint8Array([0, 0]))))).toBeNull();
+    // A key count of zero.
+    expect(
+      sshPublicKeyFromPrivateKey(
+        pem(concat(header, new Uint8Array(4), sshString(blobOf(ED25519.pub))))
+      )
+    ).toBeNull();
   });
 });
