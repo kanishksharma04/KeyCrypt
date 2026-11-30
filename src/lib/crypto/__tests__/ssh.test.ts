@@ -20,7 +20,7 @@ const RSA = {
 };
 
 /** SSH wire string: uint32 length + bytes. */
-function sshString(bytes: Uint8Array): Uint8Array {
+function sshString(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(4 + bytes.length);
   new DataView(out.buffer).setUint32(0, bytes.length);
   out.set(bytes, 4);
@@ -47,7 +47,7 @@ function opensshPrivateKey(publicBlob: Uint8Array, cipher = "none", kdf = "none"
   );
 }
 
-function concat(...parts: Uint8Array[]): Uint8Array {
+function concat(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let offset = 0;
   for (const p of parts) {
@@ -57,7 +57,7 @@ function concat(...parts: Uint8Array[]): Uint8Array {
   return all;
 }
 
-function pem(bytes: Uint8Array): string {
+function pem(bytes: Uint8Array<ArrayBuffer>): string {
   const b64 = toBase64(bytes).replace(/.{70}/g, "$&\n");
   return `-----BEGIN OPENSSH PRIVATE KEY-----\n${b64}\n-----END OPENSSH PRIVATE KEY-----\n`;
 }
