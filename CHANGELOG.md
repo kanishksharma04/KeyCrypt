@@ -9,6 +9,56 @@ they were written up.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
+### Added
+
+- **Shared vaults for families** (`/vault/families`): a vault with its own key, sealed for each
+  member and signed by the owner; owner, editor and viewer roles enforced by the server
+  ([ADR 0005](docs/adr/0005-shared-vaults-and-emergency-access.md), which also designs emergency
+  access)
+- **Vault-key rotation** (Settings → Vault key): everything re-encrypted under a new key, a new
+  recovery key, passkey-unlock wraps removed, other tabs locked
+- **Signed shares**: a signing key next to each sharing key; recipients see "Verified sender" or a
+  warning, and fingerprints cover both keys
+- **Vault integrity check**: an encrypted record of every item, sent with every write and checked
+  on every load, so hidden, rolled-back or changed items are reported
+  ([ADR 0003](docs/adr/0003-vault-integrity.md))
+- **Operator page** (`/admin`, for `ADMIN_EMAILS`): accounts, disabling and re-enabling them, and
+  configuration health
+- **Imports**: password-protected Bitwarden exports and KeePass / KeePassXC databases (`.kdbx`)
+  ([ADR 0004](docs/adr/0004-encrypted-imports.md))
+- **Phones**: bottom tabs, 44px touch targets, safe areas, full-screen item details and an
+  install prompt; Playwright runs the main flows on iPhone and Pixel viewports
+- **Email change** with confirmation, **dashboard reminders** for the recovery key and exports,
+  a **passkey and passphrase offer** during setup, and an extension that **connects to any
+  KeyCrypt server**
+- **Releases are signed** (Sigstore, keyless): the build manifest and the Docker image;
+  `verify:deployment --verify-signature` checks the manifest
+- Maintainer, release and triage guides, a security-audit request for proposals
+  (`docs/audit/`), and a crypto size budget checked in CI
+
+### Changed
+
+- **Production is deployed only by a release**, from exactly the build the release hashed and
+  signed (`vercel build`, then `vercel deploy --prebuilt`); production migrations run in that
+  workflow, right before the deploy ([docs/verifying-builds.md](docs/verifying-builds.md))
+- CI builds every commit twice and fails if the two builds differ
+- Accessibility: every key page passes axe (WCAG 2.1 A and AA) in both themes
+- Dependency updates (qs, vitest, vite, hono, cross-spawn, fast-uri and others)
+
+### Fixed
+
+- One person could lock another out of password sign-in by failing it from many addresses
+- The service worker now versions its caches per build and drops old ones
+- On phones, toasts could widen the page and cause sideways scrolling
+
+### Database
+
+- Migrations `20261122110000_recovery_confirmed`, `20261124083000_signed_shares`,
+  `20261124100000_vault_manifest`, `20261126080000_user_disabled`,
+  `20261126090000_shared_vaults` (all add columns or tables)
+
 ## [0.3.0] - 2026-11-20
 
 ### Added
@@ -232,6 +282,7 @@ they were written up.
   props from the server layout
 - Strength meter bars rendering on empty master password field
 
-[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.4.0
 [0.3.0]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.3.0
 [0.2.0]: https://github.com/kanishksharma04/KeyCrypt/tree/af7ae14
