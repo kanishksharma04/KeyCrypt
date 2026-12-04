@@ -221,7 +221,8 @@ jobs:
         env:
           VERCEL_ENV: production
           DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
-        run: node scripts/vercel-build.mjs --migrate-only
+        # pnpm exec puts node_modules/.bin (prisma) on PATH; bare node does not.
+        run: pnpm exec node scripts/vercel-build.mjs --migrate-only
 
       - name: Deploy the hashed output to production
         env:

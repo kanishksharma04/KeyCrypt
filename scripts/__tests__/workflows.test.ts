@@ -60,7 +60,7 @@ describe("release.yml: production gets exactly the build it hashed", () => {
     const build = at("run: vercel build --prod");
     const hash = at("node scripts/build-manifest.mjs --vercel-output .vercel/output");
     const sign = at("cosign sign-blob --yes");
-    const migrate = at("node scripts/vercel-build.mjs --migrate-only");
+    const migrate = at("run: pnpm exec node scripts/vercel-build.mjs --migrate-only");
     const ship = at("run: vercel deploy --prebuilt --prod");
     const upload = at("build-manifest.sha256.json build-manifest.sha256.json.sigstore.json");
     expect(build < hash && hash < sign && sign < migrate && migrate < ship && ship < upload).toBe(

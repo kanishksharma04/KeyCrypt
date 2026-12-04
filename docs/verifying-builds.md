@@ -89,7 +89,7 @@ Since 0.4.0, the hosted demo is deployed only by the release workflow, from the 
 2. `node scripts/build-manifest.mjs --vercel-output .vercel/output` hashes that **Build Output**,
    the exact files that will be uploaded.
 3. **cosign** signs the manifest (keyless, see [Signatures](#signatures)).
-4. `node scripts/vercel-build.mjs --migrate-only` applies pending Prisma migrations to the
+4. `pnpm exec node scripts/vercel-build.mjs --migrate-only` applies pending Prisma migrations to the
    production database. This is now the only place production migrations run, right before the
    deploy, so the new code never meets an older schema.
 5. **`vercel deploy --prebuilt --prod`** uploads that same output. Vercel doesn't build it again.
