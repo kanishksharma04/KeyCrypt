@@ -7,7 +7,8 @@ main attack KeyCrypt can't fully prevent
 ([Attacks not covered](threat-model.md#attacks-not-covered)).
 
 Build verification narrows that gap. Every release publishes the SHA-256 of every file the app
-serves from `/_next/static`, plus the service worker `/sw.js` (`build-manifest.sha256.json`,
+serves from `/_next/static` (source maps aside: they aren't code the browser runs, and Vercel
+serves them only to its team), plus the service worker `/sw.js` (`build-manifest.sha256.json`,
 attached to the [GitHub Release](https://github.com/kanishksharma04/KeyCrypt/releases)). Anyone
 can then fetch each of those files from a deployment and check that they are exactly the
 published build.

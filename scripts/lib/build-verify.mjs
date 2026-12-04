@@ -33,7 +33,7 @@ function walk(dir) {
 }
 
 /**
- * The manifest of a build: every file under `<nextDir>/static`, keyed by the URL
+ * The manifest of a build: every file under `<nextDir>/static` except source maps, keyed by the URL
  * path it is served at (/_next/static/...), plus the public scripts
  * (PUBLIC_SCRIPTS, served at /<name>), sorted, with their SHA-256. No
  * timestamps, so the same build always gives the same manifest.
@@ -53,6 +53,9 @@ export function buildManifest({ nextDir, version, publicDir = "public", vercelOu
   if (vercelOutputDir) publicDir = join(vercelOutputDir, "static");
   const files = {};
   for (const path of walk(staticDir).sort()) {
+    // Source maps aren't code the browser runs, and Vercel serves them only to
+    // signed-in team members (HTTP 403 for everyone else), so they're left out.
+    if (path.endsWith(".map")) continue;
     const url = `/_next/static/${relative(staticDir, path).split(sep).join("/")}`;
     files[url] = sha256(readFileSync(path));
   }

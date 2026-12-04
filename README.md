@@ -330,7 +330,7 @@ Never set those two variables in a real deployment.
 ## Verifying builds
 
 Each release attaches `build-manifest.sha256.json`, the SHA-256 of every file served from
-`/_next/static` and of the service worker `/sw.js`, and each deployment reports its build at
+`/_next/static` (except `.map` source maps) and of the service worker `/sw.js`, and each deployment reports its build at
 `/.well-known/keycrypt-build.json` (the build ID is the git commit SHA). `pnpm verify:deployment
 <url> --manifest build-manifest.sha256.json` downloads every file in the manifest (including the
 unlock page's code and the Argon2id worker), checks that the public pages load nothing else, and
