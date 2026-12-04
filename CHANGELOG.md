@@ -9,6 +9,17 @@ they were written up.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-04
+
+The first release to reach production through the build-once release workflow. 0.4.0's
+workflow stopped before deploying, so production never ran 0.4.0; 0.4.1 has the same app code.
+
+### Fixed
+
+- Release workflow: the "Apply production migrations" step ran `node scripts/vercel-build.mjs`
+  directly, so `prisma` wasn't on `PATH` and the job stopped before deploying. It now runs through
+  `pnpm exec`.
+
 ## [0.4.0] - 2026-12-04
 
 ### Added
@@ -282,7 +293,8 @@ they were written up.
   props from the server layout
 - Strength meter bars rendering on empty master password field
 
-[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.4.1
 [0.4.0]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.4.0
 [0.3.0]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.3.0
 [0.2.0]: https://github.com/kanishksharma04/KeyCrypt/tree/af7ae14
