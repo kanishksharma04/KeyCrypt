@@ -2,6 +2,10 @@
 
 generator client {
   provider = "prisma-client-js"
+  // "native" for the machine that builds; "rhel-openssl-3.0.x" for Vercel's functions (Amazon
+  // Linux). Releases build on GitHub's Ubuntu runner and deploy that output with
+  // `vercel deploy --prebuilt`, so the Vercel engine has to be bundled explicitly.
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {

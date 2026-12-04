@@ -70,6 +70,14 @@ describe("release.yml: production gets exactly the build it hashed", () => {
     expect(deploy.match(/run: .*(vercel build|pnpm build|next build)/g)).toHaveLength(1);
   });
 
+  it("bundles the Prisma engine for Vercel's runtime, since the build runs on Ubuntu", () => {
+    const schema = readFileSync(resolve(__dirname, "../../prisma/schema.prisma"), "utf8");
+    const generator = schema.slice(schema.indexOf("generator client {"));
+    expect(generator.slice(0, generator.indexOf("}"))).toMatch(
+      /binaryTargets\s*=\s*\[\s*"native",\s*"rhel-openssl-3\.0\.x"\s*\]/
+    );
+  });
+
   it("never migrates during the build, and pins the CLI and cosign", () => {
     const buildStep = deploy.slice(deploy.indexOf("- name: Build (vercel build --prod)"));
     expect(buildStep.slice(0, buildStep.indexOf("run:"))).toContain('SKIP_MIGRATIONS: "1"');
