@@ -9,6 +9,18 @@ they were written up.
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-04
+
+### Fixed
+
+- Production: 0.4.1 deployed, but every database query failed, so nobody could sign in. Releases
+  build on Ubuntu and Vercel runs Amazon Linux; the Prisma schema now bundles that engine too
+  (`binaryTargets = ["native", "rhel-openssl-3.0.x"]`).
+- Sign-in: a server error no longer shows "Invalid email or password". Only a real credentials
+  failure does; anything else says sign-in isn't working right now.
+- Build manifest: source maps (`.map`) are left out. Vercel serves them only to its team, so the
+  release workflow's post-deploy check could never fetch them.
+
 ## [0.4.1] - 2026-12-04
 
 The first release to reach production through the build-once release workflow. 0.4.0's
@@ -293,7 +305,8 @@ workflow stopped before deploying, so production never ran 0.4.0; 0.4.1 has the 
   props from the server layout
 - Strength meter bars rendering on empty master password field
 
-[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.4.2
 [0.4.1]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.4.1
 [0.4.0]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.4.0
 [0.3.0]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.3.0
