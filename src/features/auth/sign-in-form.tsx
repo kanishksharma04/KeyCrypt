@@ -61,8 +61,12 @@ export function SignInForm({ notice, allowSignUp = true }: SignInFormProps = {})
           );
         } else if (result.code === "EMAIL_NOT_VERIFIED") {
           setServerError("Please verify your email before signing in.");
-        } else {
+        } else if (result.error === "CredentialsSignin") {
           setServerError("Invalid email or password.");
+        } else {
+          // Anything else (e.g. "Configuration") means authorize() threw: a server
+          // problem, not a wrong password. Don't send people chasing their password.
+          setServerError("Sign-in isn't working right now. Please try again in a few minutes.");
         }
       } else {
         // Hard navigate so the browser sends the new session cookie in the next request
