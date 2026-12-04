@@ -26,7 +26,8 @@ export function isKdbx(bytes: Uint8Array): boolean {
   return sig.every((b, i) => bytes[i] === b);
 }
 
-async function argon2(
+/** The Argon2 hook kdbxweb calls, with bounds. Exported for tests only (not in index.ts). */
+export async function argon2(
   password: ArrayBuffer,
   salt: ArrayBuffer,
   memoryKiB: number,
