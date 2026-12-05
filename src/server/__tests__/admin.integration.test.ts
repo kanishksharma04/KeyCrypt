@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import nodemailer from "nodemailer";
 import { db } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { REAUTH_REQUIRED_ERROR } from "@/lib/action-errors";
 import { AccountDisabledError, authorizeCredentials } from "@/lib/authorize-credentials";
 import { checkTokenVersion } from "@/lib/session-version";
 import { CRON_RUN_ACTION } from "@/lib/cron-auth";
+import { TEST_EMAIL_FAILED, TEST_EMAIL_NOT_CONFIGURED } from "@/lib/action-errors";
 import {
   adminFindUserAction,
+  adminSendTestEmailAction,
   adminSetUserDisabledAction,
   getAdminOverviewAction,
   isAdminAction,
@@ -60,7 +63,10 @@ beforeEach(async () => {
   await grantRecentReauth(ops.id);
 });
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 describe("who may use it", () => {
   it("only accounts in ADMIN_EMAILS, and only after a password confirmation", async () => {
@@ -181,5 +187,72 @@ describe("disabling an account", () => {
     await db.user.update({ where: { id: ops.id }, data: { disabledAt: new Date() } });
     expect(await isAdminAction()).toBe(false);
     expect(await getAdminOverviewAction()).toEqual({ error: "Not found" });
+  });
+});
+
+describe("test email", () => {
+  const testEmailLog = (userId: string) =>
+    db.auditLog.findMany({
+      where: { userId, action: "admin.email.test" },
+      select: { metadata: true },
+    });
+
+  it("goes to the operator's own address and is recorded", async () => {
+    const sendMail = vi.fn().mockResolvedValue({});
+    vi.spyOn(nodemailer, "createTransport").mockReturnValue({ sendMail } as never);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    expect(await adminSendTestEmailAction({})).toEqual({ success: true });
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendMail.mock.calls[0]?.[0]).toMatchObject({ to: "ops@test.local" });
+    expect(await testEmailLog(ops.id)).toEqual([{ metadata: { delivered: true } }]);
+  });
+
+  it("is refused to other users and without a recent confirmation", async () => {
+    const createTransport = vi.spyOn(nodemailer, "createTransport");
+
+    clearTestCookies();
+    expect(await adminSendTestEmailAction({})).toEqual({ error: REAUTH_REQUIRED_ERROR });
+
+    signInAs(alice);
+    await grantRecentReauth(alice.id);
+    expect(await adminSendTestEmailAction({})).toEqual({ error: "Not found" });
+
+    expect(createTransport).not.toHaveBeenCalled();
+    expect(await db.auditLog.count({ where: { action: "admin.email.test" } })).toBe(0);
+  });
+
+  it("reports a failure without SMTP details", async () => {
+    const failure = Object.assign(
+      new Error("535 Authentication failed for mailer@smtp.hidden.test"),
+      {
+        code: "EAUTH",
+      }
+    );
+    vi.spyOn(nodemailer, "createTransport").mockReturnValue({
+      sendMail: vi.fn().mockRejectedValue(failure),
+    } as never);
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await adminSendTestEmailAction({});
+    expect(result).toEqual({ error: TEST_EMAIL_FAILED });
+    expect(JSON.stringify(result)).not.toContain("smtp.hidden.test");
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain("smtp.hidden.test");
+    expect(await testEmailLog(ops.id)).toEqual([{ metadata: { delivered: false } }]);
+  });
+
+  it("says email isn't configured on a production server without SMTP", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SMTP_HOST", "");
+    vi.stubEnv("E2E", "");
+    const createTransport = vi.spyOn(nodemailer, "createTransport");
+    expect(await adminSendTestEmailAction({})).toEqual({ error: TEST_EMAIL_NOT_CONFIGURED });
+    expect(createTransport).not.toHaveBeenCalled();
+  });
+
+  it("rejects input", async () => {
+    expect(await adminSendTestEmailAction({ to: "alice@test.local" } as never)).toEqual({
+      error: "Invalid input",
+    });
   });
 });

@@ -13,3 +13,9 @@ export const EMAIL_CHANGE_SENT =
   "Check your new address for a confirmation link. It expires in 1 hour.";
 export const EMAIL_CHANGE_LINK_INVALID =
   "This link is invalid, expired or already used. Ask for a new one in Settings.";
+
+// Operator test email (adminSendTestEmailAction): generic on purpose, never SMTP details.
+export const TEST_EMAIL_NOT_CONFIGURED = "Email delivery isn't configured on this server.";
+export const TEST_EMAIL_FAILED =
+  "The test email couldn't be sent. Check the SMTP settings and the server log.";
+export const TEST_EMAIL_TOO_MANY = "Too many test emails. Try again in an hour.";

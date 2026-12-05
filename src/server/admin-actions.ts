@@ -4,12 +4,24 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { requireRecentReauth } from "@/lib/reauth";
+import {
+  TEST_EMAIL_FAILED,
+  TEST_EMAIL_NOT_CONFIGURED,
+  TEST_EMAIL_TOO_MANY,
+} from "@/lib/action-errors";
 import { isAdminEmail } from "@/lib/admin";
 import { CRON_RUN_ACTION } from "@/lib/cron-auth";
 import { configHealth, type HealthCheck } from "@/lib/config-health";
 import { signupMode, type SignupMode } from "@/lib/signups";
 import { byEmail } from "@/lib/user-email";
-import { INVALID_INPUT, adminFindUserInput, adminSetDisabledInput } from "@/schemas/server";
+import { emailDeliveryAvailable, sendTestEmail } from "@/lib/email";
+import { rateLimiters } from "@/lib/rate-limit";
+import {
+  INVALID_INPUT,
+  adminFindUserInput,
+  adminSendTestEmailInput,
+  adminSetDisabledInput,
+} from "@/schemas/server";
 
 // Operator page (/admin). Only accounts listed in ADMIN_EMAILS, and only after a
 // recent account-password confirmation. It shows and changes account records:
@@ -18,7 +30,7 @@ import { INVALID_INPUT, adminFindUserInput, adminSetDisabledInput } from "@/sche
 
 const NOT_FOUND = "Not found";
 
-type AdminCheck = { ok: true; userId: string } | { ok: false; error: string };
+type AdminCheck = { ok: true; userId: string; email: string } | { ok: false; error: string };
 
 /**
  * The session user, if they are an operator and confirmed their password
@@ -35,7 +47,7 @@ async function requireAdmin(): Promise<AdminCheck> {
   if (!user || user.disabledAt || !isAdminEmail(user.email)) return { ok: false, error: NOT_FOUND };
   const reauth = await requireRecentReauth(user.id);
   if (!reauth.ok) return { ok: false, error: reauth.error };
-  return { ok: true, userId: user.id };
+  return { ok: true, userId: user.id, email: user.email };
 }
 
 /** Whether the session user is an operator (to show the link in Settings). No re-auth needed. */
@@ -176,4 +188,39 @@ export async function adminSetUserDisabledAction(input: {
     target: userId,
   });
   return {};
+}
+
+/** A nodemailer error code such as "EAUTH" or "ECONNECTION", or null. Never the message. */
+function mailErrorCode(error: unknown): string | null {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^[A-Z_]{2,20}$/.test(code) ? code : null;
+}
+
+/**
+ * Send a fixed test message to the signed-in operator's own address, to check
+ * the SMTP settings. The answer is success or a generic error: SMTP hosts,
+ * users and server replies never reach the browser. The server log gets the
+ * error code only. Recorded as admin.email.test (with whether it was delivered).
+ */
+export async function adminSendTestEmailAction(
+  input: Record<string, never> = {}
+): Promise<{ success: true } | { error: string }> {
+  const parsed = adminSendTestEmailInput.safeParse(input);
+  if (!parsed.success) return { error: INVALID_INPUT };
+  const admin = await requireAdmin();
+  if (!admin.ok) return { error: admin.error };
+  if (!emailDeliveryAvailable()) return { error: TEST_EMAIL_NOT_CONFIGURED };
+  if (await rateLimiters.adminTestEmail(admin.userId)) return { error: TEST_EMAIL_TOO_MANY };
+
+  let delivered = false;
+  try {
+    await sendTestEmail(admin.email);
+    delivered = true;
+  } catch (error) {
+    const code = mailErrorCode(error);
+    console.error(`[admin] Test email failed${code ? ` (${code})` : ""}.`);
+  }
+
+  await logAudit(admin.userId, "admin.email.test", { delivered });
+  return delivered ? { success: true } : { error: TEST_EMAIL_FAILED };
 }

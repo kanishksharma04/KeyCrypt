@@ -123,7 +123,9 @@ and decryption happens in the browser.
   env), after `requireRecentReauth`; others get "Not found". Account records and config health
   only, never vault data. Disabling sets `User.disabledAt` (sign-in refused with
   `ACCOUNT_DISABLED`, `tokenVersion` bumped, session check fails); audit `admin.user.disabled` /
-  `admin.user.enabled` in the operator's log. The daily cron records `system.cron.prune` runs.
+  `admin.user.enabled` in the operator's log. "Send a test email" (`adminSendTestEmailAction`) mails
+  a fixed message to the operator's own address, returns success or a generic error (no SMTP
+  details) and audits `admin.email.test`. The daily cron records `system.cron.prune` runs.
 - Item types (`VaultItemType`): LOGIN, SECURE_NOTE, API_KEY, WIFI_PASSWORD, OTP_SECRET, SSH_KEY,
   PAYMENT_CARD, IDENTITY. SSH fingerprints are computed in the browser (`sshKeyFingerprint`,
   `src/lib/crypto/ssh.ts`, also on import); a card's brand comes from its number

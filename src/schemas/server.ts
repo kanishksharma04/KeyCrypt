@@ -454,6 +454,9 @@ export const emailChangeConfirmInput = z
 
 export const adminSetDisabledInput = z.object({ userId: userIdSchema, disabled: z.boolean() });
 
+/** The operator test email takes no input: it always goes to the operator's own address. */
+export const adminSendTestEmailInput = z.object({}).strict();
+
 export const adminFindUserInput = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
 });

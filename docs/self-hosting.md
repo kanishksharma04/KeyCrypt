@@ -206,14 +206,44 @@ All settings go in `.env`. After changing one, run `docker compose up -d --wait`
 When the app starts, it logs any missing or malformed setting by name, never its value:
 `docker compose logs app | head -20`. A malformed required setting stops it from starting.
 
+### Email (SMTP)
+
+KeyCrypt sends a few messages: the email-verification link at sign-up, password-reset links and
+email-change confirmations. Any SMTP server or transactional email provider works. Create SMTP
+credentials there, verify the domain (or single address) you send from, and set:
+
+| Variable     | What it is                                                                                                                                    |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SMTP_HOST`  | The provider's SMTP server name. Without it, nothing is sent.                                                                                 |
+| `SMTP_PORT`  | `587` (STARTTLS, the default) or `465` (TLS from the start).                                                                                  |
+| `SMTP_USER`  | The SMTP user name (some providers use a fixed name such as `apikey`).                                                                        |
+| `SMTP_PASS`  | The SMTP password or API key. Treat it as a secret.                                                                                           |
+| `EMAIL_FROM` | The sender, on a domain or address you verified with the provider. Without it mail is sent as `noreply@keycrypt.app`, which providers reject. |
+
+For example (placeholder values):
+
+```env
+SMTP_HOST="smtp.mail-provider.example"
+SMTP_PORT="587"
+SMTP_USER="keycrypt-sender"
+SMTP_PASS="the-smtp-password-from-your-provider"
+EMAIL_FROM="KeyCrypt <vault@example.com>"
+```
+
+Restart (`docker compose up -d --wait`), then open the admin page and choose **Send a test email**:
+it sends a fixed message to your own account's address. The page only says whether it worked;
+if it didn't, the server log has the error code (for example `EAUTH` for wrong credentials or
+`ECONNECTION` when the host or port can't be reached), never the password.
+
 ### The admin page
 
 Set `ADMIN_EMAILS` to your account's email, sign in, and open `/admin` (also linked from
 Settings → Operator). After confirming your account password you can see how many accounts there
 are and who signed up recently, find an account by email and **disable** it (it can't sign in,
-and its sessions end within a minute; its vault is kept) or re-enable it, and check which optional
-services are configured and when the daily cleanup job last ran. Vault contents never appear
-there: they're encrypted in each user's browser. Each change is recorded in your own activity log.
+and its sessions end within a minute; its vault is kept) or re-enable it, check which optional
+services are configured and when the daily cleanup job last ran, and send yourself a test email
+([Email (SMTP)](#email-smtp)). Vault contents never appear there: they're encrypted in each
+user's browser. Each change is recorded in your own activity log.
 Sign-ups and the invite code stay environment settings (`SIGNUPS`, `SIGNUP_INVITE_CODE`): change
 them and restart.
 

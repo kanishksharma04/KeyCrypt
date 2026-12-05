@@ -228,7 +228,9 @@ vault exists), counts, which optional services are configured (names and states,
 the last run of the daily job. An operator can **disable** an account (`User.disabledAt`: password
 and passkey sign-in refused, `tokenVersion` bumped, and the session check rejects disabled
 accounts) and re-enable it; not their own. Each change is logged as `admin.user.disabled` /
-`admin.user.enabled` in the operator's activity log. This adds no new access to vault data: an
+`admin.user.enabled` in the operator's activity log. **Send a test email** sends a fixed message
+with no links to the operator's own address only (rate limited, 5 an hour); the browser gets
+success or a generic error, never SMTP details, and it is logged as `admin.email.test`. This adds no new access to vault data: an
 operator already controls the server and database, and vaults stay end-to-end encrypted.
 
 ### Vault integrity (manifest)

@@ -83,11 +83,16 @@ test("an operator disables and re-enables an account; others can't see the page"
   await signIn(user, USER);
   await expect(user).toHaveURL(/\/vault\/setup$/);
 
+  // Send a test email to the operator's own address (logged, not sent, in E2E).
+  await admin.getByRole("button", { name: "Send a test email" }).click();
+  await expect(admin.getByText("Test email sent.", { exact: false })).toBeVisible();
+
   const operatorLog = await db.auditLog.findMany({
     where: { user: { email: ADMIN.email }, action: { startsWith: "admin." } },
     select: { action: true },
   });
   expect(operatorLog.map((a) => a.action).sort()).toEqual([
+    "admin.email.test",
     "admin.user.disabled",
     "admin.user.enabled",
   ]);

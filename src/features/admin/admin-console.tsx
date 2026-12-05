@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, useTransition } from "react";
-import { CheckCircle2, CircleOff, Loader2, Search, TriangleAlert } from "lucide-react";
+import { CheckCircle2, CircleOff, Loader2, Mail, Search, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { ConfirmPasswordDialog } from "@/components/shared/confirm-password-dial
 import { REAUTH_REQUIRED_ERROR } from "@/lib/action-errors";
 import {
   adminFindUserAction,
+  adminSendTestEmailAction,
   adminSetUserDisabledAction,
   getAdminOverviewAction,
   type AdminOverview,
@@ -157,6 +158,17 @@ export function AdminConsole({ currentUserId }: { currentUserId: string }) {
           </li>
         </ul>
       </section>
+
+      <section aria-labelledby="test-email-heading" className="space-y-2">
+        <h2 id="test-email-heading" className="text-base font-semibold">
+          Test email
+        </h2>
+        <p className="text-muted-foreground text-sm">
+          Send a short, fixed message to your own account&apos;s email address to check that this
+          server can deliver email (verification, password reset and email changes depend on it).
+        </p>
+        <TestEmailButton onNeedsConfirm={() => setNeedsConfirm(true)} />
+      </section>
     </div>
   );
 }
@@ -209,6 +221,33 @@ function FindUser({ currentUserId, onChanged }: { currentUserId: string; onChang
           <p className="text-muted-foreground text-sm">No account uses that email.</p>
         ))}
     </div>
+  );
+}
+
+/** Sends the operator a test email; the result is a toast with no SMTP details. */
+function TestEmailButton({ onNeedsConfirm }: { onNeedsConfirm: () => void }) {
+  const [isPending, startTransition] = useTransition();
+
+  function send() {
+    startTransition(async () => {
+      const result = await adminSendTestEmailAction({});
+      if ("error" in result) {
+        if (result.error === REAUTH_REQUIRED_ERROR) return onNeedsConfirm();
+        return void toast.error(result.error);
+      }
+      toast.success("Test email sent. Check your inbox (and the spam folder).");
+    });
+  }
+
+  return (
+    <Button type="button" variant="outline" onClick={send} disabled={isPending}>
+      {isPending ? (
+        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+      ) : (
+        <Mail className="size-4" aria-hidden="true" />
+      )}
+      Send a test email
+    </Button>
   );
 }
 
