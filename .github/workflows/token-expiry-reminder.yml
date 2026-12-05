@@ -1,0 +1,55 @@
+name: Token expiry reminder
+
+# Weekly: reads .github/secret-expiry.json ({"SECRET_NAME": "YYYY-MM-DD"}) and
+# opens one issue when a secret expires within 21 days (or already has). Names
+# and dates only: it reads no secret. While that issue is open it opens no
+# other. Rotation steps: docs/release-process.md#secrets.
+
+on:
+  schedule:
+    # Weekly, Monday 04:41 UTC (10:11 IST).
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: token-expiry-reminder
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    name: Check secret expiry dates
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The repository is public, so no contents permission is needed to read it.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/secret-expiry.json
+            scripts/secret-expiry.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Open an issue for secrets that expire within 21 days
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WITHIN_DAYS: "21"
+          ISSUE_TITLE: "Secrets expire within 21 days: rotate them"
+        run: |
+          set -euo pipefail
+          body="$(node scripts/secret-expiry.mjs .github/secret-expiry.json --within "$WITHIN_DAYS" --repo "$REPO")"
+          if [ -z "$body" ]; then
+            echo "Nothing expires within $WITHIN_DAYS days."
+            exit 0
+          fi
+          open="$(gh issue list --repo "$REPO" --state open --limit 100 --search "in:title \"$ISSUE_TITLE\"" --json title \
+            | jq --arg t "$ISSUE_TITLE" '[.[] | select(.title == $t)] | length')"
+          if [ "$open" -gt 0 ]; then
+            echo "An open issue already tracks this; not opening another."
+            exit 0
+          fi
+          gh issue create --repo "$REPO" --title "$ISSUE_TITLE" --body "$body"

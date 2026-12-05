@@ -117,3 +117,55 @@ describe("vercel.json", () => {
     expect(config.git.deploymentEnabled.main).toBe(false);
   });
 });
+
+describe("token-expiry-reminder.yml", () => {
+  const text = workflows.find((w) => w.name === "token-expiry-reminder.yml")?.text ?? "";
+  const expiryFile = resolve(__dirname, "../../.github/secret-expiry.json");
+
+  it("runs weekly and on demand", () => {
+    expect(text).toMatch(
+      /on:\n {2}schedule:\n(?: {4}#.*\n)? {4}- cron: "\d+ \d+ \* \* [0-6]"\n {2}workflow_dispatch:/
+    );
+  });
+
+  it("has issues: write and no other permission", () => {
+    const blocks = [...text.matchAll(/^( *)permissions:\n((?:\1 {2}.*\n)+)/gm)].map((m) =>
+      m[2]!
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l && !l.startsWith("#"))
+    );
+    expect(blocks).toEqual([["issues: write"]]);
+    expect(text).not.toMatch(/contents: (read|write)|id-token|pull-requests/);
+  });
+
+  it("reads the expiry file without keeping credentials, and passes values through env", () => {
+    expect(text).toContain("persist-credentials: false");
+    expect(text).toContain(".github/secret-expiry.json");
+    expect(text).toContain("node scripts/secret-expiry.mjs .github/secret-expiry.json");
+    expect(text).toContain('WITHIN_DAYS: "21"');
+    // No ${{ }} expression inside a run script (script injection).
+    const runs = [...text.matchAll(/run: \|\n((?: {10}.*\n?)+)/g)].map((m) => m[1]!);
+    expect(runs.length).toBeGreaterThan(0);
+    for (const run of runs) expect(run).not.toContain("${{");
+  });
+
+  it("opens one issue, and none while one with the same title is open", () => {
+    const list = text.indexOf("gh issue list");
+    const create = text.indexOf("gh issue create");
+    expect(list).toBeGreaterThan(-1);
+    expect(create).toBeGreaterThan(list);
+    expect(text).toContain("--state open");
+    expect(text).toContain("select(.title == $t)");
+    expect(text.match(/gh issue create/g)).toHaveLength(1);
+  });
+
+  it("tracks VERCEL_TOKEN's expiry in .github/secret-expiry.json", () => {
+    const expiries = JSON.parse(readFileSync(expiryFile, "utf8")) as Record<string, string>;
+    expect(expiries.VERCEL_TOKEN).toBe("2027-03-04");
+    for (const [name, date] of Object.entries(expiries)) {
+      expect(name).toMatch(/^[A-Z][A-Z0-9_]*$/);
+      expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
+  });
+});

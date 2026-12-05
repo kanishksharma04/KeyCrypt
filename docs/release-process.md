@@ -34,7 +34,79 @@ Optional repository **variable** (not a secret) `PRODUCTION_URL`, e.g. `https://
 when set, the workflow checks production with `verify:deployment --verify-signature` after deploying.
 
 Never print these values. Rotate `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` in both places at once when a
-maintainer with access steps down, and revoke `VERCEL_TOKEN` too.
+maintainer with access steps down, and revoke `VERCEL_TOKEN` too. The full inventory, with
+rotation steps and expiry dates, is under [Secrets](#secrets).
+
+## Secrets
+
+Every secret and setting KeyCrypt's own deployment uses, **by name only**. Never paste a value
+into an issue, a commit, a log or a chat. "Maintainer" means the lead maintainer
+([MAINTAINERS.md](../MAINTAINERS.md)), who is the only admin of the GitHub repository and the only
+member of the Vercel team. Values on Vercel are stored as **Sensitive** (they can't be read back,
+so keep the source of each in your own password manager).
+
+Changes to Vercel variables take effect on the **next production deploy**: the next release, or a
+re-run of the latest release's deploy job (Actions → Release → the run → "Re-run" on the deploy
+job). Never deploy with a local `vercel --prod`: it skips the signed build.
+
+### GitHub repository secrets (Settings → Secrets and variables → Actions)
+
+| Name                                 | Used by                                                     | Rotate how                                                                                                                                       | Expires                                                              |
+| ------------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| `VERCEL_TOKEN`                       | `release.yml` deploy job (`vercel pull`, `build`, `deploy`) | Vercel → Account Settings → Tokens: create a team-scoped token, replace the secret, delete the old token, update `.github/secret-expiry.json`.   | **about 2027-03-04** (90-day token); tracked in `secret-expiry.json` |
+| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | `release.yml` build                                         | `openssl rand -base64 32`; set the same value here **and** on Vercel Production at once, then release. A mismatch makes the manifest check fail. | never                                                                |
+| `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | `release.yml`                                               | Not secret; change only if the project moves (`.vercel/project.json` after `vercel link`).                                                       | never                                                                |
+| `GITHUB_TOKEN`                       | every workflow                                              | Issued by GitHub per job; nothing to rotate.                                                                                                     | end of each job                                                      |
+
+Repository **variable** (not a secret): `PRODUCTION_URL`, the address `release.yml` verifies after
+deploying.
+
+### GitHub environment `Production` (Settings → Environments)
+
+| Name                      | Used by                                        | Rotate how                                                                                                                                   | Expires |
+| ------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `PRODUCTION_DATABASE_URL` | `release.yml` migration step (direct Neon URL) | Neon → the role → reset password; update this secret **and** `DATABASE_URL` on Vercel together, then re-run the latest release's deploy job. | never   |
+
+The `Preview`, `Preview – keycrypt` and `Production – keycrypt` environments are created by
+Vercel's GitHub integration for deployment statuses; they hold no secrets.
+
+### Vercel Production (Project → Settings → Environment Variables)
+
+| Name                                                                        | Used for                                           | Rotate how                                                                                                                                               | Expires                                               |
+| --------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `DATABASE_URL`                                                              | the app's database connection (Neon, pooled)       | with `PRODUCTION_DATABASE_URL`, above                                                                                                                    | never                                                 |
+| `AUTH_SECRET`                                                               | signing sessions and password-confirmation cookies | `openssl rand -base64 32`. **Signs everyone out.**                                                                                                       | never                                                 |
+| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`                                        | server-action ids (must equal the GitHub secret)   | with the GitHub secret, above                                                                                                                            | never                                                 |
+| `TOTP_ENCRYPTION_KEY`                                                       | encrypting two-factor secrets in the database      | Can't be swapped alone: existing two-factor setups stop working (backup codes still do) and users must set it up again. Plan it.                         | never                                                 |
+| `CRON_SECRET`                                                               | Vercel Cron's call to `/api/cron/prune-audit`      | `openssl rand -base64 32 \| vercel env add CRON_SECRET production --sensitive` (after `vercel env rm`), then deploy.                                     | never                                                 |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`                        | shared rate limits                                 | Upstash console → the database → reset credentials; replace both, then deploy. Counters survive.                                                         | never                                                 |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`            | sending email                                      | The provider's console: create new SMTP credentials, replace `SMTP_USER`/`SMTP_PASS`, deploy, send a test email from `/admin`, then delete the old ones. | per provider (add any expiry to `secret-expiry.json`) |
+| `SIGNUP_INVITE_CODE`                                                        | invite-only sign-up                                | `openssl rand -base64 18`; replacing it stops old invitations working.                                                                                   | never                                                 |
+| `SIGNUPS`, `DEMO_MODE`, `ADMIN_EMAILS`, `OPERATOR_NAME`, `OPERATOR_CONTACT` | settings, not secrets                              | change and deploy                                                                                                                                        | n/a                                                   |
+| `AUTH_URL`, `AUTH_TRUST_HOST`, `NEXT_PUBLIC_APP_URL`                        | the public address (not secrets)                   | change only with the domain                                                                                                                              | n/a                                                   |
+
+### Local `.env` (development only, never committed)
+
+`DATABASE_URL`, `NEXT_PUBLIC_APP_URL`, `AUTH_SECRET`, and optionally `UPSTASH_REDIS_REST_URL`,
+`UPSTASH_REDIS_REST_TOKEN` and `SMTP_*` (see [`.env.example`](../.env.example)). Tests also read
+`DATABASE_URL_TEST` from the shell. Local values must never be production values: use a local
+database, a development `AUTH_SECRET` and, if any, a separate Upstash database. `.gitignore`,
+`.dockerignore` and `.vercelignore` keep `.env*` files out of commits, images and uploads.
+
+### Expiry reminders
+
+`.github/secret-expiry.json` lists every secret with a known expiry date
+(`{"SECRET_NAME": "YYYY-MM-DD"}`). Every Monday, `.github/workflows/token-expiry-reminder.yml`
+opens one issue ("Secrets expire within 21 days: rotate them") when any of them expires within 21
+days or already has, and opens no other while that one is open. After rotating, update the date
+in the file and close the issue. You can also run it by hand: Actions → Token expiry reminder →
+Run workflow.
+
+### If a secret leaked
+
+Rotate it as above, deploy, and check Settings → Recent activity and `/admin`. For a leaked
+`AUTH_SECRET` or database URL, also follow the
+[account-compromise runbook](runbooks/account-compromise.md#operators).
 
 ## Steps
 

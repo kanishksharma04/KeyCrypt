@@ -169,7 +169,7 @@ data.
 
 If a server secret leaked (`AUTH_SECRET`, `TOTP_ENCRYPTION_KEY`, `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`,
 the database URL, `CRON_SECRET`), see the secrets section of the
-[release process](../release-process.md) and report it as described in
+[release process](../release-process.md#secrets) and report it as described in
 [SECURITY.md](../../SECURITY.md).
 
 ## Report it
