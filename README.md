@@ -410,8 +410,9 @@ Things to know:
   15 minutes and 100 per email per hour across all IPs (attempts a stricter limit refused don't
   count toward the next, so one IP can't lock anyone out). It falls back to an in-memory store when
   Upstash isn't configured. That's fine
-  for **one** app container (limits reset when it restarts, and a warning is logged at start-up);
-  run more than one instance only with Upstash.
+  for **one** app container (limits reset when it restarts, and a warning is logged once);
+  run more than one instance only with Upstash. Limits are shared across instances only with
+  Upstash Redis.
 - **Activity-log retention**: without a scheduler, the server deletes entries older than 180 days
   itself, at most once a day, when an event is logged. To prune on a fixed schedule instead, set
   `CRON_SECRET` and call `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/prune-audit`
@@ -482,8 +483,8 @@ Vercel's runtime logs and in `docker logs`:
 | `AUTH_URL`                 | `https://your-app.vercel.app`                                          |
 | `AUTH_TRUST_HOST`          | `true`                                                                 |
 | `NEXT_PUBLIC_APP_URL`      | `https://your-app.vercel.app`                                          |
-| `UPSTASH_REDIS_REST_URL`   | Upstash Redis REST URL (optional, recommended)                         |
-| `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST token (optional, recommended)                       |
+| `UPSTASH_REDIS_REST_URL`   | Upstash Redis REST URL (needed on Vercel for shared rate limits)       |
+| `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST token (needed on Vercel for shared rate limits)     |
 | `TOTP_ENCRYPTION_KEY`      | `openssl rand -base64 32` (enables 2FA)                                |
 | `CRON_SECRET`              | `openssl rand -base64 32` (authorises the daily audit-log cron)        |
 | `OPERATOR_CONTACT`         | Your contact email or URL, shown on `/privacy` and `/terms` (optional) |

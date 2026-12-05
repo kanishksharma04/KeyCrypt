@@ -23,6 +23,11 @@ export async function register() {
   if (!result.ok || result.missingRecommended.length > 0) {
     console.warn(`[env] ${formatEnvReport(result).replaceAll("\n", "\n[env] ")}`);
   }
+
+  // On Vercel without Upstash, rate limits are per serverless instance. Say so once.
+  const { rateLimitStoreWarning } = await import("@/lib/rate-limit-store");
+  const warning = rateLimitStoreWarning(process.env);
+  if (warning) console.warn(warning);
 }
 
 /**

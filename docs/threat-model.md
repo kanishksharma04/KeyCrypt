@@ -282,6 +282,11 @@ design and trade-offs in [ADR 0003](adr/0003-vault-integrity.md).
   one IP per 15 minutes, and 100 per email per hour across all IPs. An attempt a stricter limit
   refused never counts toward the next, so one IP can't fill the per-email ceiling. Also per IP on
   passkey sign-in, and per user on re-authentication and 2FA codes (`src/lib/rate-limit.ts`).
+  Limits are shared across server instances only with Upstash Redis
+  (`UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`). Without it each instance counts in its own
+  memory: exact for one long-running container, but on serverless hosts (Vercel) an attacker spread
+  over several instances gets each instance's limit; the admin page and a start-up log line warn
+  about this.
 
 ### Exports
 
@@ -411,7 +416,7 @@ browser.
 | Swapping or replaying ciphertext between rows   | Between rows only: AES-GCM with AAD bound to user, item or folder id, and type, so a ciphertext moved to another row fails to decrypt. Replaying an older ciphertext of the same row is not covered (see below). |
 | Server supplying weak or extreme KDF parameters | The browser bounds-checks KDF parameters before deriving; new writes must be Argon2id.                                                                                                                           |
 | Network eavesdropping or tampering              | HTTPS with HSTS in production. Even without TLS, vault data is ciphertext (but see "malicious JavaScript").                                                                                                      |
-| Credential stuffing and brute force on sign-in  | Argon2id account hashes, per-IP and per-email rate limits, the same response for unknown emails, optional TOTP.                                                                                                  |
+| Credential stuffing and brute force on sign-in  | Argon2id account hashes, per-IP and per-email rate limits (shared across instances only with Upstash Redis), the same response for unknown emails, optional TOTP.                                                |
 | Stolen session cookie                           | The vault still needs the master password. Destructive actions need the account password. Sessions can be revoked everywhere.                                                                                    |
 | Server or user moving a shared copy             | Share ciphertext and wrapped key are bound to share id, owner, recipient and type (AAD); the KEK is bound to both public keys. Covered by unit tests.                                                            |
 | Other users (IDOR)                              | Every server action and query is scoped by the session user's id; ids in updates and deletes are filtered by owner. Covered by integration tests.                                                                |

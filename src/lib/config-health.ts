@@ -2,6 +2,7 @@ import { signupMode } from "@/lib/signups";
 import { isDemoMode } from "@/lib/demo";
 import { adminEmails, adminEmailsProblem } from "@/lib/admin";
 import { operatorContact } from "@/lib/operator";
+import { hasSharedRateLimitStore, isServerless } from "@/lib/rate-limit-store";
 
 // What /admin shows about the instance's configuration: which optional
 // services are set up. Names and states only, never values. Pure.
@@ -38,11 +39,12 @@ export function configHealth(env: Env = process.env): HealthCheck[] {
     },
     {
       name: "Shared rate limits (Upstash Redis)",
-      state: set("UPSTASH_REDIS_REST_URL") && set("UPSTASH_REDIS_REST_TOKEN") ? "ok" : "warn",
-      detail:
-        set("UPSTASH_REDIS_REST_URL") && set("UPSTASH_REDIS_REST_TOKEN")
-          ? "Configured: limits hold across all server instances."
-          : "Not configured: each server instance keeps its own counters in memory.",
+      state: hasSharedRateLimitStore(env) ? "ok" : production || isServerless(env) ? "warn" : "off",
+      detail: hasSharedRateLimitStore(env)
+        ? "Configured: limits hold across all server instances."
+        : isServerless(env)
+          ? "Not configured on Vercel: each serverless instance keeps its own counters in memory, so rate limits are per instance, not shared."
+          : "Not configured: limits are kept in this server's memory and reset on restart. Fine for one container; needed if you run more than one.",
     },
     {
       name: "Daily cleanup job (CRON_SECRET)",

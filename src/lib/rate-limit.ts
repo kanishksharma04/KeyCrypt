@@ -2,14 +2,16 @@ import { Ratelimit } from "@upstash/ratelimit";
 import type { Redis } from "@upstash/redis";
 
 import { getRedis, resetRedisForTests } from "./redis";
+import { isServerless } from "./rate-limit-store";
 
 // Rate limiting with a shared store.
 //
 // When UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are set, counts live in
 // Upstash Redis (sliding window), shared by every serverless instance. Otherwise
 // counts live in this process's memory (fixed window): fine for local work and a
-// single long-running server, but on serverless each instance has its own counts,
-// so a warning is logged once in production.
+// single long-running server, but on serverless each instance has its own counts.
+// A warning is logged once: at start-up on Vercel (src/instrumentation.ts), else
+// on first use in production.
 
 const KEY_PREFIX = "keycrypt:ratelimit";
 
@@ -86,7 +88,8 @@ const upstashLimiters = new Map<string, Ratelimit>();
 function getRateLimitRedis(): Redis | null {
   const redis = getRedis();
 
-  if (!redis && process.env.NODE_ENV === "production" && !warnedAboutFallback) {
+  // On Vercel, src/instrumentation.ts already warned once at start-up.
+  if (!redis && process.env.NODE_ENV === "production" && !isServerless() && !warnedAboutFallback) {
     warnedAboutFallback = true;
     console.warn(
       "[rate-limit] UPSTASH_REDIS_REST_URL/UPSTASH_REDIS_REST_TOKEN not set; using an " +
