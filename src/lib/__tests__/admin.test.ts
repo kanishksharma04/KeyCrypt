@@ -36,6 +36,10 @@ describe("configuration health", () => {
     const all = configHealth({
       NODE_ENV: "production",
       SMTP_HOST: "smtp.example.com",
+      EMAIL_FROM: "KeyCrypt <noreply@example.com>",
+      ADMIN_EMAILS: "operator@example.com",
+      OPERATOR_NAME: "Example Operator",
+      OPERATOR_CONTACT: "privacy@example.com",
       UPSTASH_REDIS_REST_URL: "https://x.upstash.io",
       UPSTASH_REDIS_REST_TOKEN: "secret-token-value",
       CRON_SECRET: "a-cron-secret-value",
@@ -56,10 +60,68 @@ describe("configuration health", () => {
     expect(states).toEqual({
       "Email (SMTP)": "warn",
       "Shared rate limits (Upstash Redis)": "warn",
-      "Daily cleanup job (CRON_SECRET)": "off",
+      "Daily cleanup job (CRON_SECRET)": "warn",
+      "Operators (ADMIN_EMAILS)": "warn",
+      "Operator name (OPERATOR_NAME)": "warn",
+      "Operator contact (OPERATOR_CONTACT)": "warn",
       "Two-factor sign-in (TOTP_ENCRYPTION_KEY)": "warn",
       "Sign-ups (SIGNUPS)": "warn",
       "Demo mode (DEMO_MODE)": "warn",
     });
+  });
+
+  it("only marks missing optional services as off outside production", () => {
+    const states = byName({ NODE_ENV: "development" });
+    expect(states["Email (SMTP)"]).toBe("off");
+    expect(states["Daily cleanup job (CRON_SECRET)"]).toBe("off");
+    expect(states["Operators (ADMIN_EMAILS)"]).toBe("off");
+    expect(states["Operator name (OPERATOR_NAME)"]).toBe("off");
+    expect(states["Operator contact (OPERATOR_CONTACT)"]).toBe("off");
+  });
+
+  it("treats blank values as missing", () => {
+    const states = byName({
+      NODE_ENV: "production",
+      CRON_SECRET: "  ",
+      ADMIN_EMAILS: " , ",
+      OPERATOR_NAME: " ",
+      OPERATOR_CONTACT: "",
+    });
+    expect(states["Daily cleanup job (CRON_SECRET)"]).toBe("warn");
+    expect(states["Operators (ADMIN_EMAILS)"]).toBe("warn");
+    expect(states["Operator name (OPERATOR_NAME)"]).toBe("warn");
+    expect(states["Operator contact (OPERATOR_CONTACT)"]).toBe("warn");
+  });
+
+  it("warns when SMTP is set up without a sender address in production", () => {
+    const check = configHealth({ NODE_ENV: "production", SMTP_HOST: "smtp.example.com" }).find(
+      (c) => c.name === "Email (SMTP)"
+    );
+    expect(check?.state).toBe("warn");
+    expect(check?.detail).toContain("EMAIL_FROM");
+  });
+
+  it("flags malformed operator settings without echoing them", () => {
+    const health = configHealth({
+      NODE_ENV: "production",
+      ADMIN_EMAILS: "not-an-email-address",
+      OPERATOR_CONTACT: "call me maybe",
+    });
+    const states = Object.fromEntries(health.map((c) => [c.name, c.state]));
+    expect(states["Operators (ADMIN_EMAILS)"]).toBe("warn");
+    expect(states["Operator contact (OPERATOR_CONTACT)"]).toBe("warn");
+    const text = JSON.stringify(health);
+    expect(text).not.toContain("not-an-email-address");
+    expect(text).not.toContain("call me maybe");
+  });
+
+  it("counts operator accounts without listing them", () => {
+    const check = configHealth({
+      NODE_ENV: "production",
+      ADMIN_EMAILS: "a@example.com, b@example.com",
+    }).find((c) => c.name === "Operators (ADMIN_EMAILS)");
+    expect(check?.state).toBe("ok");
+    expect(check?.detail).toContain("2 operator accounts");
+    expect(check?.detail).not.toContain("a@example.com");
   });
 });

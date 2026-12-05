@@ -20,6 +20,9 @@ const SECRET_VALUES = {
   EMAIL_FROM: "KeyCrypt <noreply@example.com>",
   TOTP_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
   CRON_SECRET: "cron-secret-value-0123456789",
+  ADMIN_EMAILS: "operator@example.com",
+  OPERATOR_NAME: "Example Operator",
+  OPERATOR_CONTACT: "privacy@example.com",
 };
 
 describe("checkEnv", () => {
@@ -39,6 +42,14 @@ describe("checkEnv", () => {
     expect(result.missingRequired).toEqual(REQUIRED_SETTINGS);
     expect(result.missingRecommended).toEqual(RECOMMENDED_SETTINGS);
     expect(result.invalid).toEqual([]);
+  });
+
+  it("recommends the operator, cron and admin settings", () => {
+    for (const name of ["CRON_SECRET", "ADMIN_EMAILS", "OPERATOR_NAME", "OPERATOR_CONTACT"]) {
+      expect(RECOMMENDED_SETTINGS).toContain(name);
+    }
+    const result = checkEnv({ ...SECRET_VALUES, OPERATOR_NAME: "", ADMIN_EMAILS: undefined });
+    expect(result.missingRecommended).toEqual(["ADMIN_EMAILS", "OPERATOR_NAME"]);
   });
 
   it("treats empty strings as unset", () => {

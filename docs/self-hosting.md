@@ -217,6 +217,13 @@ there: they're encrypted in each user's browser. Each change is recorded in your
 Sign-ups and the invite code stay environment settings (`SIGNUPS`, `SIGNUP_INVITE_CODE`): change
 them and restart.
 
+In production, **Configuration health** warns when any of these is missing: email delivery
+(`SMTP_HOST`, and `EMAIL_FROM` once SMTP is set), `CRON_SECRET`, `ADMIN_EMAILS`, `OPERATOR_NAME`
+and `OPERATOR_CONTACT` (or a contact that is neither an email address nor an `https://` URL), as
+well as shared rate limits, `TOTP_ENCRYPTION_KEY` and an invite-only instance without an invite
+code. It shows names and states only, never values. `pnpm check:env` and the start-up log list
+the same settings as recommended.
+
 ## 5. Scheduled jobs
 
 KeyCrypt deletes activity-log entries older than 180 days and purges items that have been in the

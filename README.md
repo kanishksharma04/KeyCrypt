@@ -286,7 +286,8 @@ pnpm check:env --warn-only  # report, but always exit 0
 It lists, by name only, which settings are missing or malformed; it never prints a value.
 **Required:** `DATABASE_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_APP_URL`, `AUTH_URL`.
 **Recommended:** `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `SMTP_HOST`, `SMTP_PORT`,
-`SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`, `TOTP_ENCRYPTION_KEY`, `CRON_SECRET`. Values are checked with the same
+`SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`, `TOTP_ENCRYPTION_KEY`, `CRON_SECRET`, `ADMIN_EMAILS`,
+`OPERATOR_NAME`, `OPERATOR_CONTACT`. Values are checked with the same
 rules as `src/lib/env.ts` (valid URLs, a 32-character `AUTH_SECRET`, a 32-byte base64
 `TOTP_ENCRYPTION_KEY`, both Upstash settings or neither). It exits 1 when a required setting is
 missing or any setting is malformed. The same report is printed by Vercel production builds
