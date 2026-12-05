@@ -1,0 +1,32 @@
+# Files `vercel` (the CLI) must never upload. Production is built in GitHub
+# Actions and deployed with `vercel deploy --prebuilt` (release.yml), which
+# uploads only .vercel/output; this list guards any other upload, such as a
+# stray local `vercel --prod`. Nothing here is needed to build the app.
+
+# Local settings and secrets
+.env*
+*.pem
+*.key
+
+# Local-only notes, reports and agent files
+*.pdf
+AGENTS.md
+.claude
+
+# Build output, caches and test artefacts
+.next
+coverage
+test-results
+playwright-report
+blob-report
+*.tsbuildinfo
+build-manifest*.json
+extension/dist
+extension/dist-e2e
+extension/packages
+
+# Editor and OS files
+.vscode
+.idea
+.DS_Store
+*.log
