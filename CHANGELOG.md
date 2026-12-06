@@ -9,6 +9,18 @@ they were written up.
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-06
+
+0.4.3's deploy stopped before reaching production, so production never ran 0.4.3; 0.4.4 has the
+same app code plus this fix.
+
+### Fixed
+
+- Release workflow: `vercel deploy --prebuilt` follows `.vercelignore`, which listed `.next`, so
+  the upload left out files the prebuilt functions need and the deploy failed. `.next` and
+  `node_modules` are no longer ignored, build artefacts are matched at the project root only, and
+  a test checks the rules against paths a prebuilt deploy reads.
+
 ## [0.4.3] - 2026-12-06
 
 ### Added
@@ -346,7 +358,8 @@ workflow stopped before deploying, so production never ran 0.4.0; 0.4.1 has the 
   props from the server layout
 - Strength meter bars rendering on empty master password field
 
-[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.4...HEAD
+[0.4.4]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.4.2
 [0.4.1]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.4.1
