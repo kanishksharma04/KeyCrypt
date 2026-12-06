@@ -9,6 +9,47 @@ they were written up.
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-06
+
+### Added
+
+- **Health endpoint**: `GET /api/health` runs `SELECT 1` and answers `200 {"ok": true}` or
+  `503 {"ok": false}`, with `Cache-Control: no-store` and no versions, hostnames or error text.
+  It needs no session and has a per-IP rate limit.
+- **Post-deploy smoke test and rollback**: after the release workflow verifies the hashed build,
+  `scripts/smoke-test.mjs` checks `/api/health` and that a credentials sign-in with a made-up
+  address is refused with `CredentialsSignin`. If either fails, production is rolled back to the
+  deployment it replaced and the job fails.
+- **"Send a test email"** on `/admin`: a fixed message to the operator's own address, to check
+  the SMTP settings. The result is success or a generic error (no SMTP details); 5 an hour;
+  recorded as `admin.email.test`.
+- **Config warnings**: `/admin` config health and `pnpm check:env` flag a production server
+  without `ADMIN_EMAILS`, `OPERATOR_NAME`, `OPERATOR_CONTACT` or `CRON_SECRET`, SMTP without
+  `EMAIL_FROM`, and serverless instances whose rate limits aren't shared (no Upstash); the last is
+  also logged once at start-up.
+- **Account-compromise runbook** (`docs/runbooks/account-compromise.md`), linked from
+  `SECURITY.md` and the README.
+- **Secrets inventory** in `docs/release-process.md`: every secret, where it lives and how to
+  rotate it.
+- **Secret expiry reminder**: a weekly workflow opens an issue when a secret listed in
+  `.github/secret-expiry.json` expires within 21 days.
+
+### Fixed
+
+- Servers without email delivery: "Forgot password?" is hidden on the sign-in page and
+  `/auth/forgot-password` explains that resets need email. The forgot-password action returns a
+  generic error instead of throwing, and a failed send is logged by error code only, never the
+  address. Sign-up is unchanged (accounts are verified at once).
+- SSH and TOTP parsing: two regexes that took quadratic time on crafted input (CodeQL
+  `js/polynomial-redos`) are replaced with linear code: OpenSSH private-key markers are found
+  with `indexOf`, and `=` padding on TOTP secrets is trimmed with a loop.
+
+### Changed
+
+- Dependency updates: `@zxcvbn-ts/core` 4.3.0, `@zxcvbn-ts/language-common` 4.2.0,
+  `@testing-library/user-event` 14.6.13, `vite` 8.4.0 (extension), `browserslist` 4.29.6 and
+  `baseline-browser-mapping` 2.11.42.
+
 ## [0.4.2] - 2026-12-04
 
 ### Fixed
@@ -305,7 +346,8 @@ workflow stopped before deploying, so production never ran 0.4.0; 0.4.1 has the 
   props from the server layout
 - Strength meter bars rendering on empty master password field
 
-[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.4.2
 [0.4.1]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.4.1
 [0.4.0]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.4.0
