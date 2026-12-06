@@ -15,6 +15,7 @@ import { configHealth, type HealthCheck } from "@/lib/config-health";
 import { signupMode, type SignupMode } from "@/lib/signups";
 import { byEmail } from "@/lib/user-email";
 import { emailDeliveryAvailable, sendTestEmail } from "@/lib/email";
+import { mailErrorCode } from "@/lib/mail-error";
 import { rateLimiters } from "@/lib/rate-limit";
 import {
   INVALID_INPUT,
@@ -188,12 +189,6 @@ export async function adminSetUserDisabledAction(input: {
     target: userId,
   });
   return {};
-}
-
-/** A nodemailer error code such as "EAUTH" or "ECONNECTION", or null. Never the message. */
-function mailErrorCode(error: unknown): string | null {
-  const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === "string" && /^[A-Z_]{2,20}$/.test(code) ? code : null;
 }
 
 /**

@@ -17,9 +17,15 @@ interface SignInFormProps {
   notice?: string;
   /** Show the "Sign up" link (false when SIGNUPS=closed). */
   allowSignUp?: boolean;
+  /** Show "Forgot password?" (false when the server can't send email). */
+  allowPasswordReset?: boolean;
 }
 
-export function SignInForm({ notice, allowSignUp = true }: SignInFormProps = {}) {
+export function SignInForm({
+  notice,
+  allowSignUp = true,
+  allowPasswordReset = true,
+}: SignInFormProps = {}) {
   const [serverError, setServerError] = useState<string>();
   const [showPassword, setShowPassword] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -140,12 +146,14 @@ export function SignInForm({ notice, allowSignUp = true }: SignInFormProps = {})
               <label htmlFor="password" className="text-sm font-medium">
                 Password
               </label>
-              <Link
-                href="/auth/forgot-password"
-                className="text-muted-foreground text-xs underline-offset-4 hover:underline focus-visible:rounded"
-              >
-                Forgot password?
-              </Link>
+              {allowPasswordReset && (
+                <Link
+                  href="/auth/forgot-password"
+                  className="text-muted-foreground text-xs underline-offset-4 hover:underline focus-visible:rounded"
+                >
+                  Forgot password?
+                </Link>
+              )}
             </div>
             <div className="relative">
               <Input

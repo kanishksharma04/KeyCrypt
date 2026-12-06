@@ -399,7 +399,7 @@ the server.
 | `OPERATOR_CONTACT`                                               | no            | Who runs this instance (email or `https://` URL), shown on `/privacy` and `/terms`. Without it they show a neutral placeholder                                                        |
 | `CRON_SECRET`                                                    | no            | Only if you call `/api/cron/prune-audit` from your own scheduler (`Authorization: Bearer <CRON_SECRET>`). Without it the app prunes the activity log itself, at most once a day       |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`             | no            | Shared rate-limit store. Not needed for a single container                                                                                                                            |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | no            | Email verification and password reset. Without SMTP, new accounts are verified automatically                                                                                          |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | no            | Email verification and password reset. Without SMTP, new accounts are verified automatically and "Forgot password?" is hidden                                                         |
 
 Things to know:
 

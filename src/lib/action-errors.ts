@@ -19,3 +19,7 @@ export const TEST_EMAIL_NOT_CONFIGURED = "Email delivery isn't configured on thi
 export const TEST_EMAIL_FAILED =
   "The test email couldn't be sent. Check the SMTP settings and the server log.";
 export const TEST_EMAIL_TOO_MANY = "Too many test emails. Try again in an hour.";
+
+/** Password reset on a server that can't send email (forgotPasswordAction, /auth/forgot-password). */
+export const PASSWORD_RESET_UNAVAILABLE =
+  "This KeyCrypt server can't send email, so account passwords can't be reset here. Ask the person who runs it for help.";
