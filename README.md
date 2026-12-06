@@ -469,6 +469,11 @@ Vercel's runtime logs and in `docker logs`:
   digest, never the error message. **Errors in the browser are not reported anywhere**, because
   they could contain decrypted vault data.
 
+**Health check:** `GET /api/health` answers `200 {"ok": true}` when the server can reach its
+database and `503 {"ok": false}` when it can't, with `Cache-Control: no-store` and nothing else
+(no version, host name or error text). It needs no session and allows 60 requests per minute per
+IP. Point an uptime monitor at it; the release workflow's smoke test uses it too.
+
 ---
 
 ## Deploying to Vercel

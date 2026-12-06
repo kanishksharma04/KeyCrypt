@@ -217,6 +217,18 @@ jobs:
             --bundle build-manifest.sha256.json.sigstore.json \
             build-manifest.sha256.json
 
+      # The rollback target if the smoke test below fails (vercel rollback needs an id).
+      - name: Remember the current production deployment
+        id: previous
+        if: vars.PRODUCTION_URL != ''
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          id="$(node scripts/smoke-test.mjs current-deployment "$PRODUCTION_URL")"
+          echo "Production currently serves $id."
+          echo "deployment=$id" >> "$GITHUB_OUTPUT"
+
       - name: Apply production migrations
         env:
           VERCEL_ENV: production
@@ -250,4 +262,23 @@ jobs:
             echo "Not matching yet (attempt $attempt); waiting for the alias to switch."
             sleep 20
           done
+          exit 1
+
+      # Production must be up and its sign-in must work: /api/health answers 200
+      # and a made-up account is refused with CredentialsSignin.
+      - name: Smoke-test production
+        id: smoke
+        if: vars.PRODUCTION_URL != ''
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+        run: node scripts/smoke-test.mjs check "$PRODUCTION_URL" --attempts 3 --wait 15
+
+      - name: Roll back production if the smoke test failed
+        if: failure() && steps.smoke.outcome == 'failure' && steps.previous.outputs.deployment != ''
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PREVIOUS_DEPLOYMENT: ${{ steps.previous.outputs.deployment }}
+        run: |
+          vercel rollback "$PREVIOUS_DEPLOYMENT" --yes --timeout 5m --token="$VERCEL_TOKEN"
+          echo "::error::Production failed the smoke test and was rolled back to $PREVIOUS_DEPLOYMENT. Fix forward, then promote the new deployment or release again."
           exit 1

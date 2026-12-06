@@ -183,6 +183,8 @@ export const rateLimiters = {
   shareLookup: (userId: string) => isRateLimited(`share-lookup:${userId}`, 20, HOUR),
   /** 3 email-change requests per user per hour (each sends two emails) */
   emailChange: (userId: string) => isRateLimited(`email-change:${userId}`, 3, HOUR),
+  /** 60 health checks per IP per minute (src/app/api/health/route.ts) */
+  health: (ip: string) => isRateLimited(`health:${ip}`, 60, MINUTE),
   /** 5 operator test emails per user per hour (src/server/admin-actions.ts) */
   adminTestEmail: (userId: string) => isRateLimited(`admin-test-email:${userId}`, 5, HOUR),
   /** 3 password reset requests per email per hour */

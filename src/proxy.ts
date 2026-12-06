@@ -106,7 +106,8 @@ export const proxy = auth((req) => {
 
 export const config = {
   matcher: [
-    // Skip Next.js internals, static assets, and the Auth.js API route itself.
-    "/((?!_next/static|_next/image|favicon.ico|api/auth).*)",
+    // Skip Next.js internals, static assets, the Auth.js API route itself and
+    // the public health check (no session, no page, so no CSP needed).
+    "/((?!_next/static|_next/image|favicon.ico|api/auth|api/health).*)",
   ],
 };

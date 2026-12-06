@@ -6,10 +6,10 @@ For maintainers with the release-manager role ([MAINTAINERS.md](../MAINTAINERS.m
 
 A tag `vX.Y.Z` triggers two workflows:
 
-| Workflow                               | Produces                                                                                                                                                                                                                                                                                                        |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.github/workflows/release.yml`        | Runs the checks and publishes the GitHub Release with the CHANGELOG section as notes. Then builds production once (`vercel build --prod`), hashes and signs that output, applies migrations, deploys exactly it (`vercel deploy --prebuilt --prod`) and attaches `build-manifest.sha256.json` and its signature |
-| `.github/workflows/docker-publish.yml` | `ghcr.io/kanishksharma04/keycrypt:X.Y.Z`, `X.Y` and `latest`, for `linux/amd64` and `linux/arm64`, with provenance, an SBOM and a cosign signature                                                                                                                                                              |
+| Workflow                               | Produces                                                                                                                                                                                                                                                                                                                                                                                                              |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.github/workflows/release.yml`        | Runs the checks and publishes the GitHub Release with the CHANGELOG section as notes. Then builds production once (`vercel build --prod`), hashes and signs that output, applies migrations, deploys exactly it (`vercel deploy --prebuilt --prod`) and attaches `build-manifest.sha256.json` and its signature. Then it verifies production serves that build, smoke-tests it and rolls back if the smoke test fails |
+| `.github/workflows/docker-publish.yml` | `ghcr.io/kanishksharma04/keycrypt:X.Y.Z`, `X.Y` and `latest`, for `linux/amd64` and `linux/arm64`, with provenance, an SBOM and a cosign signature                                                                                                                                                                                                                                                                    |
 
 **Production is deployed only by a release.** `vercel.json` turns off Vercel's Git deployments of
 `main`, so merging to `main` no longer changes production; tagging does. Production migrations
@@ -155,6 +155,15 @@ Rotate it as above, deploy, and check Settings → Recent activity and `/admin`.
    advisory, as in [SECURITY.md](../SECURITY.md).
 
 ## If something goes wrong
+
+- **The smoke test failed.** After verifying the build, the deploy job runs
+  `scripts/smoke-test.mjs`: `GET /api/health` must answer 200 and a sign-in with a made-up
+  address must be refused with `CredentialsSignin`. If either fails three times, the job runs
+  `vercel rollback` to the deployment production served before (remembered before deploying) and
+  fails. Production is then back on the previous release; Vercel stops moving the production
+  domain to new deployments until one is promoted. Fix forward with `X.Y.(Z+1)`, or promote the
+  new deployment by hand (`vercel promote <url>`) once the cause is understood. Try the script
+  yourself with `node scripts/smoke-test.mjs check https://<production host>`.
 
 - The deploy job failed: production is unchanged unless the migration step already ran (it runs
   right before the deploy). Re-run the job from the Actions page once fixed; it rebuilds from the

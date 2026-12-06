@@ -169,3 +169,51 @@ describe("token-expiry-reminder.yml", () => {
     }
   });
 });
+
+describe("release.yml: smoke test and rollback after the deploy", () => {
+  const text = workflows.find((w) => w.name === "release.yml")?.text ?? "";
+  const deploy = text.slice(text.indexOf("\n  deploy:"));
+  const step = (name: string) => {
+    const start = deploy.indexOf(`- name: ${name}`);
+    expect(start, name).toBeGreaterThan(-1);
+    const next = deploy.indexOf("\n      - ", start + 1);
+    return { start, body: deploy.slice(start, next === -1 ? undefined : next) };
+  };
+
+  it("remembers the live deployment before deploying, then verifies, smoke-tests and rolls back in that order", () => {
+    const previous = step("Remember the current production deployment");
+    const ship = step("Deploy the hashed output to production");
+    const verify = step("Check production serves the hashed build");
+    const smoke = step("Smoke-test production");
+    const rollback = step("Roll back production if the smoke test failed");
+    expect(previous.start).toBeLessThan(ship.start);
+    expect(ship.start).toBeLessThan(verify.start);
+    expect(verify.start).toBeLessThan(smoke.start);
+    expect(smoke.start).toBeLessThan(rollback.start);
+  });
+
+  it("smoke-tests health and sign-in with the script", () => {
+    const smoke = step("Smoke-test production").body;
+    expect(smoke).toContain("id: smoke");
+    expect(smoke).toContain('node scripts/smoke-test.mjs check "$PRODUCTION_URL"');
+    expect(smoke).not.toContain("--only");
+    expect(smoke).not.toContain("continue-on-error");
+  });
+
+  it("rolls back to the remembered deployment only when the smoke test failed, and fails the job", () => {
+    const previous = step("Remember the current production deployment").body;
+    expect(previous).toContain("id: previous");
+    expect(previous).toContain('node scripts/smoke-test.mjs current-deployment "$PRODUCTION_URL"');
+    expect(previous).toContain('echo "deployment=$id" >> "$GITHUB_OUTPUT"');
+
+    const rollback = step("Roll back production if the smoke test failed").body;
+    expect(rollback).toContain(
+      "if: failure() && steps.smoke.outcome == 'failure' && steps.previous.outputs.deployment != ''"
+    );
+    expect(rollback).toContain("PREVIOUS_DEPLOYMENT: ${{ steps.previous.outputs.deployment }}");
+    expect(rollback).toContain('vercel rollback "$PREVIOUS_DEPLOYMENT" --yes');
+    expect(rollback).toMatch(/exit 1\s*$/);
+    // Values reach the script through env, never inline in the shell.
+    expect(rollback.slice(rollback.indexOf("run: |"))).not.toContain("${{");
+  });
+});
