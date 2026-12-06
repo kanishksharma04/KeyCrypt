@@ -36,6 +36,8 @@ describe(".vercelignore", () => {
     expect(
       ignored([
         ".next/server/chunks/[turbopack]_runtime.js",
+        // Referenced by the prebuilt functions; v0.4.4's deploy failed without it.
+        ".env.example",
         ".next/build-manifest.json",
         ".next/server/app/vault/page/build-manifest.json",
         ".next/server/app/page.js.nft.json",
@@ -56,6 +58,9 @@ describe(".vercelignore", () => {
       ".env",
       ".env.local",
       ".env.bak",
+      ".env.production.local",
+      ".vercel/.env.production.local",
+      "src/.env.example",
       "config/server.pem",
       "deploy/signing.key",
       "KeyCrypt-Analysis.pdf",
@@ -77,8 +82,8 @@ describe(".vercelignore", () => {
     }
   });
 
-  it("never re-includes an env file", () => {
-    expect(patterns.filter((p) => p.startsWith("!") && p.includes(".env"))).toEqual([]);
+  it("re-includes only the tracked .env.example, never a real env file", () => {
+    expect(patterns.filter((p) => p.startsWith("!"))).toEqual(["!/.env.example"]);
   });
 
   it("doesn't exclude what the build needs", () => {
