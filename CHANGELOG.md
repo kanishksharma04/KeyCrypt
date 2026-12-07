@@ -9,6 +9,15 @@ they were written up.
 
 ## [Unreleased]
 
+### Security
+
+- Zod 4.6.7 (from 3.25.76), fixing GHSA-mrhx-c7xc-m3w5 (memory exhaustion when validating
+  oversized constrained collections). It is now the only Zod in the dependency tree: shadcn is
+  updated to 4.24.1, and a pnpm override moves eslint-plugin-react-hooks onto it. Server actions
+  still answer `{ error: "Invalid input" }`, and the password schemas are still parsed with
+  `safeParseAsync`. Forms can now show "Passwords do not match" together with a password-field
+  error, since Zod 4 runs object refinements after field checks fail.
+
 ## [0.4.5] - 2026-12-06
 
 0.4.4's deploy also stopped before reaching production; 0.4.5 has the same app code plus this

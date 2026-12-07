@@ -12,7 +12,7 @@ and decryption happens in the browser.
 - Auth.js v5 beta (`next-auth`), Credentials provider, JWT sessions, Prisma adapter
 - Web Crypto API for vault crypto, `hash-wasm` (Argon2id, browser) for the vault KEK;
   `@node-rs/argon2` for account password hashing on the server
-- Zod 3 + react-hook-form for validation; Vitest 4 for tests; pnpm as package manager
+- Zod 4 + react-hook-form (`@hookform/resolvers` 5) for validation; Vitest 4 for tests; pnpm as package manager
 
 ## Security model
 

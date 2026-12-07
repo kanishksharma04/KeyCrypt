@@ -335,7 +335,7 @@ export const registrationResponseSchema = z.object({
     publicKeyAlgorithm: z.number().int().optional(),
   }),
   authenticatorAttachment: z.enum(["platform", "cross-platform"]).optional(),
-  clientExtensionResults: z.record(z.unknown()),
+  clientExtensionResults: z.record(z.string(), z.unknown()),
 });
 
 export const authenticationResponseSchema = z.object({
@@ -349,7 +349,7 @@ export const authenticationResponseSchema = z.object({
     userHandle: base64url(1024).optional(),
   }),
   authenticatorAttachment: z.enum(["platform", "cross-platform"]).optional(),
-  clientExtensionResults: z.record(z.unknown()),
+  clientExtensionResults: z.record(z.string(), z.unknown()),
 });
 
 export const finishPasskeyRegistrationInput = z.object({

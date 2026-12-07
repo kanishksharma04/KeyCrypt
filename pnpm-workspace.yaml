@@ -17,3 +17,7 @@ allowBuilds:
 # so this matters for Node (tests), but keep the patched version everywhere.
 overrides:
   "@xmldom/xmldom": "0.8.15"
+  # eslint-plugin-react-hooks (via eslint-config-next) accepts zod ^3.25 || ^4 but
+  # resolved 3.25.76, which GHSA-mrhx-c7xc-m3w5 affects (fixed in 4.6.6). Keep
+  # one zod, the app's: remove once a plain install resolves it to 4 anyway.
+  "eslint-plugin-react-hooks>zod": "^4.6.7"
