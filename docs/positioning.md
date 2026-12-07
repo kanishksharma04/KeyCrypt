@@ -84,7 +84,10 @@ invariants and test vectors, published build hashes, and a single-container self
 
 The direction is set in [ADR 0002](adr/0002-product-direction.md): KeyCrypt is the verifiable,
 readable password manager for self-hosters and families. It invests in verification, the
-independent audit, self-hosting and families, and doesn't build native apps. Roughly in order:
+independent audit, self-hosting and families, and doesn't build native apps. Until the audit
+report is out, the crypto core is **frozen for features** (bug and security fixes only, budget kept
+at 2,100 lines; [ADR 0002 addendum](adr/0002-product-direction.md#addendum-2026-12-07-crypto-feature-freeze-until-the-audit)),
+so items 2 and 3 wait for it. Roughly in order:
 
 1. **An independent security review** of the cryptography, server actions and extension, starting
    from the [review pack](security-review.md).

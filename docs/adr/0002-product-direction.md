@@ -104,3 +104,34 @@ Neither applies.
   write a new ADR on autofill (an OS autofill service, or a native app) rather than reopening this
   one.
 - KeyCrypt gains enough maintainers to keep a second codebase reviewed and released.
+
+## Addendum (2026-12-07): crypto feature freeze until the audit
+
+- **Status:** Accepted
+- **Decided by:** the maintainer
+
+**Decision.** From 7 December 2026 until the independent audit report is published, the crypto
+core (`src/lib/crypto`) is frozen for features:
+
+- **No new cryptographic features or primitives**: no new algorithms, key types, KDFs, key
+  hierarchies, payload formats, AAD labels or protocols, and no new modules in `src/lib/crypto`.
+- **Only bug and security fixes** go in, including fixes for audit findings, dependency updates
+  that don't change behaviour, and tests or comments.
+- **`CRYPTO_BUDGET` stays at 2,100** code lines (`scripts/lib/crypto-budget.mjs`). No ADR may
+  raise it during the freeze.
+
+**Why.** An audit reviews a fixed scope. Every line added to `src/lib/crypto` while the auditors
+are scoping, quoting or reading is code they either miss or have to be paid to read again, and a
+moving target makes the report describe a version nobody runs. The budget already measures that
+scope ([security-review.md](../security-review.md#size-budget)); the freeze stops it growing.
+
+**What this delays.** Roadmap work that needs new cryptography waits for the report: emergency
+access (designed in [ADR 0005](0005-shared-vaults-and-emergency-access.md)) and encrypted file
+attachments. Features outside `src/lib/crypto` that only reuse its existing public API
+(`@/lib/crypto`) without new primitives can still ship, but are weighed against what they add to
+the audit's server and extension scope.
+
+**When it ends.** When the audit report is published and its findings are fixed or answered. Then
+update this addendum with the date and link the report. A security fix that can't be written
+within the freeze (for example one that needs a new primitive) is allowed, with an ADR that says
+so.
