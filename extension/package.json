@@ -1,6 +1,6 @@
 {
   "name": "@keycrypt/extension",
-  "version": "0.1.0",
+  "version": "0.4.5",
   "private": true,
   "type": "module",
   "description": "KeyCrypt browser extension (Manifest V3): unlock locally and fill logins.",

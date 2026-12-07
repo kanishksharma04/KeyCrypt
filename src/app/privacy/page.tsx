@@ -16,7 +16,7 @@ export default function PrivacyPage() {
     <LegalPage
       label="Privacy"
       title="Privacy policy"
-      updated="12 November 2026"
+      updated="7 December 2026"
       intro={
         <p>
           KeyCrypt is a zero-knowledge password manager: your vault is encrypted and decrypted in
@@ -137,7 +137,22 @@ export default function PrivacyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection n="05" title="Exporting and deleting your data">
+      <LegalSection n="05" title="Browser extension">
+        <p>
+          The KeyCrypt browser extension (Chrome, Edge and Firefox) follows the same rules. It
+          unlocks your vault <strong>on your device</strong>: your master password, vault key and
+          decrypted logins never leave your browser, and the extension sends this server only
+          ciphertext, using your existing KeyCrypt session. The unlocked key is kept in memory only
+          and dropped when the time you chose runs out, when you lock it or sign out, or when the
+          browser closes. The extension stores one thing on your device: the address of the KeyCrypt
+          server you chose. With &ldquo;Offer to save new logins&rdquo; turned on (it is off by
+          default), a login you submit on a website is held in the extension&apos;s memory for up to
+          5 minutes until you save it (encrypted on your device) or dismiss it. The extension has no
+          analytics and talks to no server but the KeyCrypt server you chose.
+        </p>
+      </LegalSection>
+
+      <LegalSection n="06" title="Exporting and deleting your data">
         <p>
           You can export your vault at any time from Settings → Export, as an encrypted file or a
           plain CSV. You can <strong>delete your account</strong> from Settings: this immediately
@@ -148,7 +163,7 @@ export default function PrivacyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection n="06" title="Contact and changes">
+      <LegalSection n="07" title="Contact and changes">
         <p>
           Questions about your data go to <OperatorContactText />. Security issues can be reported
           as described in the{" "}

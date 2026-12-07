@@ -114,8 +114,9 @@ Rotate it as above, deploy, and check Settings → Recent activity and `/admin`.
 2. **Changelog.** Move the entries under `## [Unreleased]` in `CHANGELOG.md` into
    `## [X.Y.Z] - YYYY-MM-DD`, grouped as Added, Changed, Fixed and Security, and add the link
    reference at the bottom. `node scripts/changelog-section.mjs vX.Y.Z` must print the section.
-3. **Versions.** Set `version` in `package.json`. Bump `extension/package.json` only if the
-   extension changed and you'll submit it to the stores.
+3. **Versions.** Set `version` in `package.json`. If the extension changed and you'll submit it to
+   the stores, set `extension/package.json` to the same version (the extension follows the app's
+   version numbers, so a store version always names an app release).
 4. **Commit and tag.**
 
    ```bash
