@@ -171,3 +171,24 @@ Rotate it as above, deploy, and check Settings → Recent activity and `/admin`.
 - A failed workflow before the release is published: fix on `main`, delete the tag
   (`git push --delete origin vX.Y.Z`, `git tag -d vX.Y.Z`) and tag again.
 - After it's published: never move a published tag. Fix forward with `X.Y.(Z+1)`.
+
+## Production health check
+
+`.github/workflows/production-health.yml` runs every 15 minutes (and on demand: Actions →
+Production health → Run workflow). It calls `GET $PRODUCTION_URL/api/health` with
+`node scripts/smoke-test.mjs check "$PRODUCTION_URL" --only health --attempts 4 --wait 20`, so
+one slow cold start isn't reported as an outage. Its only permission is `issues: write`.
+
+- **Still failing after four attempts:** the run fails and opens one issue labelled `incident`,
+  "Production health check is failing", or comments on that issue if it is already open. Each
+  further failing run adds a comment, never a second issue.
+- **Healthy again:** the next passing run comments "Recovered" on the open issue and closes it.
+
+GitHub's schedule is best-effort: runs can start late or be skipped when Actions is busy, so
+expect minutes, not seconds, between an outage and the issue. For faster alerts, add an external
+uptime monitor on the same URL, and make sure GitHub notifications for new issues reach your
+phone (GitHub Mobile, or email for "Issues" on this repository).
+
+When the issue opens: check Vercel's runtime logs and the database provider's status first, then
+follow [If something goes wrong](#if-something-goes-wrong). `/api/health` answers 503 when the
+instance can't reach the database, so a 503 usually means the database, not the deployment.

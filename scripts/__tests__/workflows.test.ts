@@ -217,3 +217,69 @@ describe("release.yml: smoke test and rollback after the deploy", () => {
     expect(rollback.slice(rollback.indexOf("run: |"))).not.toContain("${{");
   });
 });
+
+describe("production-health.yml", () => {
+  const text = workflows.find((w) => w.name === "production-health.yml")?.text ?? "";
+  const step = (name: string) => {
+    const start = text.indexOf(`- name: ${name}`);
+    expect(start, name).toBeGreaterThan(-1);
+    const next = text.indexOf("\n      - ", start + 1);
+    return text.slice(start, next === -1 ? undefined : next);
+  };
+
+  it("runs every 15 minutes and on demand", () => {
+    const cron = text.match(/- cron: "([^"]+)"/)?.[1] ?? "";
+    const minutes = cron.split(" ")[0]!.split(",").map(Number);
+    expect(minutes).toHaveLength(4);
+    for (let i = 1; i < minutes.length; i++) expect(minutes[i]! - minutes[i - 1]!).toBe(15);
+    expect(cron.split(" ").slice(1)).toEqual(["*", "*", "*", "*"]);
+    expect(text).toMatch(/\n {2}workflow_dispatch:\n/);
+  });
+
+  it("has issues: write and no other permission, and keeps no credentials", () => {
+    const blocks = [...text.matchAll(/^( *)permissions:\n((?:\1 {2}.*\n)+)/gm)].map((m) =>
+      m[2]!
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l && !l.startsWith("#"))
+    );
+    expect(blocks).toEqual([["issues: write"]]);
+    expect(text).not.toMatch(/contents: (read|write)|id-token|pull-requests/);
+    expect(text).toContain("persist-credentials: false");
+  });
+
+  it("checks /api/health with retries, without failing the job before reporting", () => {
+    const health = step("Check production health");
+    expect(health).toContain("id: health");
+    expect(health).toContain("continue-on-error: true");
+    expect(health).toContain("PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}");
+    expect(health).toMatch(
+      /node scripts\/smoke-test\.mjs check "\$PRODUCTION_URL" --only health --attempts [2-9] --wait \d+/
+    );
+  });
+
+  it("opens one incident issue or comments on the open one, closes it on recovery, and fails when down", () => {
+    const report = step("Open or update the incident issue, or close it on recovery");
+    expect(report).toContain("OUTCOME: ${{ steps.health.outcome }}");
+    expect(report).toContain("LABEL: incident");
+    expect(report).toContain('--state open --label "$LABEL"');
+    expect(report).toContain("select(.title == $t)");
+    const success = report.indexOf('if [ "$OUTCOME" = "success" ]');
+    const close = report.indexOf("gh issue close");
+    const comment = report.indexOf('gh issue comment "$open"', close);
+    const create = report.indexOf("gh issue create");
+    expect(success).toBeGreaterThan(-1);
+    expect(close).toBeGreaterThan(success);
+    expect(comment).toBeGreaterThan(close);
+    expect(create).toBeGreaterThan(comment);
+    expect(report.match(/gh issue create/g)).toHaveLength(1);
+    expect(report).toContain('--label "$LABEL"');
+    expect(report).toMatch(/exit 1\s*$/);
+  });
+
+  it("passes every value to its scripts through env", () => {
+    const runs = [...text.matchAll(/run: \|\n((?: {10}.*\n?|\n)+)/g)].map((m) => m[1]!);
+    expect(runs).toHaveLength(2);
+    for (const run of runs) expect(run).not.toContain("${{");
+  });
+});
