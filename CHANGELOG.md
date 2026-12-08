@@ -19,6 +19,13 @@ they were written up.
 
 ### Security
 
+- Dependency alerts cleared: papaparse 5.7.2 (CSV import), and pnpm overrides for the patched
+  versions of what Prisma's CLI pins (effect 3.22.6, mysql2 3.27.0; the Docker image's CLI gets
+  the same), Babel's semver 6.3.2, and development-only brace-expansion, undici, es-toolkit and
+  minimatch (through typescript-eslint 8.77). Vitest 4.1.12. `pnpm audit` reports nothing.
+- GitHub Actions: checkout 7.0.1, setup-node 7.1.0, upload-artifact 7.0.2,
+  dependency-review-action 5.0.1 and pnpm/action-setup 6.1.1, all on Node.js 24 and pinned to
+  full commit SHAs.
 - Zod 4.6.7 (from 3.25.76), fixing GHSA-mrhx-c7xc-m3w5 (memory exhaustion when validating
   oversized constrained collections). It is now the only Zod in the dependency tree: shadcn is
   updated to 4.24.1, and a pnpm override moves eslint-plugin-react-hooks onto it. Server actions

@@ -52,7 +52,10 @@ RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" \
 FROM base AS prisma-cli
 ARG PRISMA_VERSION
 WORKDIR /opt/prisma
+# Same patched effect and mysql2 as pnpm-workspace.yaml's overrides (Prisma's CLI
+# pins older, vulnerable versions).
 RUN npm init -y >/dev/null \
+  && npm pkg set overrides.effect=3.22.6 overrides.mysql2=3.27.0 \
   && npm install --omit=dev --no-audit --no-fund "prisma@${PRISMA_VERSION}" \
   && npm cache clean --force
 
