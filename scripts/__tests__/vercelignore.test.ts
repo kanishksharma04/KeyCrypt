@@ -45,7 +45,7 @@ describe(".vercelignore", () => {
         ".vercel/output/config.json",
         ".vercel/output/functions/index.func/.vc-config.json",
         "node_modules/next/dist/server/next-server.js",
-        "node_modules/.prisma/client/libquery_engine-rhel-openssl-3.0.x.so.node",
+        "node_modules/@prisma/client/runtime/client.js",
         "node_modules/some-package/coverage/index.js",
         "node_modules/some-package/build-manifest.json",
         "node_modules/some-package/debug.log",

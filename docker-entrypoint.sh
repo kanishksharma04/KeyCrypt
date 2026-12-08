@@ -9,8 +9,9 @@ fi
 
 if [ "${SKIP_MIGRATIONS:-0}" != "1" ]; then
   echo "Applying database migrations (prisma migrate deploy)..."
+  # Prisma 7 reads the URL (DATABASE_URL) and the schema path from the config.
   node /opt/prisma/node_modules/prisma/build/index.js migrate deploy \
-    --schema /app/prisma/schema.prisma
+    --config /app/prisma.config.ts
 fi
 
 exec "$@"

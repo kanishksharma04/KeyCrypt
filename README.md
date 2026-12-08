@@ -166,7 +166,7 @@ The vault key exists only in this page's memory. It is never written to disk or 
 | Language          | TypeScript (strict)                                                                                                                      |
 | Styling           | Tailwind CSS v4 + shadcn/ui + base-nova                                                                                                  |
 | Auth              | Auth.js v5 (Credentials provider, JWT sessions)                                                                                          |
-| Database          | PostgreSQL via Prisma 6 (Neon recommended)                                                                                               |
+| Database          | PostgreSQL via Prisma 7 (Neon recommended)                                                                                               |
 | Crypto            | Web Crypto API (AES-256-GCM, HKDF, SHA) + `hash-wasm` (Argon2id, in a Web Worker); `@node-rs/argon2` for account passwords on the server |
 | Password strength | zxcvbn (`@zxcvbn-ts`, lazy-loaded)                                                                                                       |
 | Testing           | Vitest (unit, integration against Postgres), Playwright (end-to-end, extension)                                                          |

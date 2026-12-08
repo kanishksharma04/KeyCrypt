@@ -8,7 +8,8 @@ and decryption happens in the browser.
 
 - Next.js 16.2 (App Router), React 19.2, TypeScript 5 (`strict` + `noUncheckedIndexedAccess`)
 - Tailwind CSS v4 + shadcn/ui (`src/components/ui`)
-- Prisma 6 + PostgreSQL (`prisma/schema.prisma`)
+- Prisma 7 + PostgreSQL (`prisma/schema.prisma`, CLI settings in `prisma.config.ts`; client generated
+  into `src/generated/prisma`, connecting through `@prisma/adapter-pg` in `src/lib/db.ts`)
 - Auth.js v5 beta (`next-auth`), Credentials provider, JWT sessions, Prisma adapter
 - Web Crypto API for vault crypto, `hash-wasm` (Argon2id, browser) for the vault KEK;
   `@node-rs/argon2` for account password hashing on the server

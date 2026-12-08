@@ -9,6 +9,14 @@ they were written up.
 
 ## [Unreleased]
 
+### Changed
+
+- Prisma 7 (from 6.19). The client is generated into `src/generated/prisma` (not committed) and
+  connects through the node-postgres driver adapter (`@prisma/adapter-pg`), with no native query
+  engine, so `binaryTargets` is gone. The CLI reads the database URL from the new
+  `prisma.config.ts` (it still fills in a missing `DATABASE_URL` from `.env`); the Docker image
+  runs `migrate deploy` with that config. Connections still give up after 5 seconds, as before.
+
 ### Security
 
 - Zod 4.6.7 (from 3.25.76), fixing GHSA-mrhx-c7xc-m3w5 (memory exhaustion when validating

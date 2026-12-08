@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { PrismaClient } from "@prisma/client";
+import { testDb } from "./db";
 import { saveRecoveryKit } from "./recovery-kit";
 
 // SSH keys, payment cards and identities: create each in the vault, see it in
 // the list (card numbers masked) and read it back in the detail panel.
 
-const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL_TEST } } });
+const db = testDb();
 
 const run = Date.now();
 const ACCOUNT = {

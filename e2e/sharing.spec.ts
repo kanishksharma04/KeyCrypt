@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { PrismaClient } from "@prisma/client";
+import { testDb } from "./db";
 import { saveRecoveryKit } from "./recovery-kit";
 import { generateSigningKeyPair, generateVaultKey, sealShare, signShare } from "../src/lib/crypto";
 
@@ -9,7 +9,7 @@ import { generateSigningKeyPair, generateVaultKey, sealShare, signShare } from "
 // sender, Alice revokes and Bob loses it. A share the server forges shows as
 // unverified.
 
-const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL_TEST } } });
+const db = testDb();
 
 const run = Date.now();
 const ALICE = {

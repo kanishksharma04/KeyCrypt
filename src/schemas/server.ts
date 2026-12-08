@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { VaultItemType } from "@prisma/client";
+import { VaultItemType } from "@/generated/prisma/enums";
 import { emailSchema } from "./auth";
 
 // Input schemas for server actions (src/server/*). Every exported action

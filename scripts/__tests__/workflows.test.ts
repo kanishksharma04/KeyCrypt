@@ -70,12 +70,16 @@ describe("release.yml: production gets exactly the build it hashed", () => {
     expect(deploy.match(/run: .*(vercel build|pnpm build|next build)/g)).toHaveLength(1);
   });
 
-  it("bundles the Prisma engine for Vercel's runtime, since the build runs on Ubuntu", () => {
+  it("uses Prisma's engine-free client, so the Ubuntu build runs on Vercel's runtime as is", () => {
+    // Prisma 7's "prisma-client" generator has no native query engine (it uses the
+    // node-postgres adapter), so no binaryTargets for Vercel's Amazon Linux are needed.
     const schema = readFileSync(resolve(__dirname, "../../prisma/schema.prisma"), "utf8");
     const generator = schema.slice(schema.indexOf("generator client {"));
-    expect(generator.slice(0, generator.indexOf("}"))).toMatch(
-      /binaryTargets\s*=\s*\[\s*"native",\s*"rhel-openssl-3\.0\.x"\s*\]/
-    );
+    const block = generator.slice(0, generator.indexOf("}"));
+    expect(block).toMatch(/provider\s*=\s*"prisma-client"/);
+    expect(block).not.toMatch(/binaryTargets|engineType/);
+    const db = readFileSync(resolve(__dirname, "../../src/lib/db.ts"), "utf8");
+    expect(db).toContain("new PrismaPg(");
   });
 
   it("never migrates during the build, and pins the CLI and cosign", () => {

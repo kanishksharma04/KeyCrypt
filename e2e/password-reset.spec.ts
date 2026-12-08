@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { PrismaClient } from "@prisma/client";
+import { testDb } from "./db";
 
 // Account-password reset by email, on the main e2e server (emails are logged, and
 // the token is read from the database) and on a second server on the same build
 // that can't send email at all (playwright.config.ts, NO_EMAIL_PORT).
 
-const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL_TEST } } });
+const db = testDb();
 test.afterAll(() => db.$disconnect());
 
 const NO_EMAIL_URL = `http://localhost:${Number(process.env.E2E_PORT ?? 3210) + 1}`;

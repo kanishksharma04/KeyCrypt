@@ -1,4 +1,4 @@
-import type { VaultItemType } from "@prisma/client";
+import type { VaultItemType } from "@/generated/prisma/enums";
 import type { WifiSecurityType } from "@/schemas/vault";
 
 export type { VaultItemType, WifiSecurityType };

@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { PrismaClient } from "@prisma/client";
+import { testDb } from "./db";
 import { saveRecoveryKit } from "./recovery-kit";
 
 // Settings → Account: change the email address. A link goes to the new address
 // (read here from the database, since tests send no real mail); confirming it
 // switches the account and signs it out everywhere.
 
-const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL_TEST } } });
+const db = testDb();
 test.afterAll(() => db.$disconnect());
 
 const run = Date.now();

@@ -3,12 +3,13 @@
 #
 #   docker compose up --build          (see docker-compose.yml and README → Self-hosting)
 #
-# Debian slim (glibc), not Alpine: @node-rs/argon2 and Prisma's engines ship
-# glibc builds, and Prisma needs OpenSSL.
+# Debian slim (glibc), not Alpine: @node-rs/argon2 ships glibc builds. The app's
+# Prisma 7 client has no native engine (node-postgres adapter); OpenSSL stays for
+# the Prisma CLI's migrations at start-up.
 
 ARG NODE_IMAGE=node:22-bookworm-slim
 ARG PNPM_VERSION=11.9.0
-ARG PRISMA_VERSION=6.19.3
+ARG PRISMA_VERSION=7.10.1
 
 # ── Base: Node 22, pnpm, OpenSSL (for Prisma) ────────────────────────────────
 FROM ${NODE_IMAGE} AS base
@@ -75,6 +76,7 @@ COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 COPY --from=build /app/prisma/schema.prisma ./prisma/schema.prisma
 COPY --from=build /app/prisma/migrations ./prisma/migrations
+COPY --from=build /app/prisma.config.ts ./prisma.config.ts
 COPY --from=prisma-cli /opt/prisma /opt/prisma
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh \

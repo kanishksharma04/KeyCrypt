@@ -1,11 +1,11 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { PrismaClient } from "@prisma/client";
+import { testDb } from "./db";
 
 // The operator page (/admin): only for ADMIN_EMAILS (e2e-admin@test.local in
 // playwright.config.ts), after a password confirmation. The operator disables
 // an account, which then can't sign in, and re-enables it.
 
-const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL_TEST } } });
+const db = testDb();
 const run = Date.now();
 const ADMIN = { email: "e2e-admin@test.local", password: "Admin-Account-Pass-1!" };
 const USER = { email: `e2e-admin-target-${run}@test.local`, password: "Target-Account-Pass-1!" };

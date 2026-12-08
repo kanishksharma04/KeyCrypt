@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { PrismaClient } from "@prisma/client";
+import { testDb } from "./db";
 import {
   createVerificationBlob,
   deriveVaultKey,
@@ -12,7 +12,7 @@ import { hashPassword } from "../src/lib/password";
 // A vault created before crypto v2 (vaultKey = PBKDF2(master, salt)) is
 // upgraded on its first unlock and keeps every item.
 
-const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL_TEST } } });
+const db = testDb();
 test.afterAll(() => db.$disconnect());
 
 const run = Date.now();
