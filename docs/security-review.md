@@ -273,6 +273,10 @@ every load of the vault list / Trash:
   browser: open the stored manifest; compare item hashes (SHA-256 of iv|ciphertext, 16 bytes),
            type, folder, favourite, Trash state and folder ids with the rows shown; warn on any
            difference; warn if the counter is lower than the highest this browser has seen
+every popup load in the extension (extension/src/integrity.ts, through keycrypt/crypto):
+  extension: the same check on the logins and authenticator keys it loads (hash, type, Trash
+             state, missing or extra); counter kept in the background worker's memory; fetch
+             again once before warning
 vaults without one: built from the server's rows on the next load (trust on first use)
 ```
 
@@ -295,6 +299,7 @@ GET  /api/ext/items        (session cookie) → item ciphertext rows
 POST /api/ext/items        (session cookie, JSON only, refuses web-page origins) → new login,
                             sealed in the extension, with the next vault manifest
 GET  /api/ext/manifest     (session cookie) → manifest ciphertext and counter, for that update
+                            and for checking every vault load (popup warning on a mismatch)
 ```
 
 ## 6. Formats and test vectors
@@ -378,7 +383,9 @@ Accepted and documented in the threat model's
 - **Vault manifest limits** ([ADR 0003](adr/0003-vault-integrity.md); test vector `manifest`):
   rolled-back, hidden and changed items are detected and shown, not prevented; trust on first use
   for older vaults; whole-vault rollback only caught by a browser that saw a newer counter;
-  timestamps, shares and the activity log aren't covered; the extension doesn't check it.
+  timestamps, shares and the activity log aren't covered. The extension checks the items it loads
+  (logins and authenticator keys, not folders or favourites) and remembers counters only while its
+  background worker runs (`extension/src/integrity.ts`).
 - **Shared items**: the server chooses which public key it returns for an email; only an
   out-of-band fingerprint comparison rules out substitution. Revoking can't take back what the
   recipient already saw.

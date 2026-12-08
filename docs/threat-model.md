@@ -315,6 +315,15 @@ and item ciphertext from `/api/ext/*` with the session cookie and does all crypt
   server. It is never written to `chrome.storage` or to disk. While unlocked, anyone
   with access to the browser profile can open the popup and fill logins without the master
   password, as with the web app's unlocked tab.
+- **Vault manifest.** Every time the popup loads the vault, the extension opens the stored
+  manifest with the vault key and compares it with the logins and authenticator keys the server
+  served, with the web app's rules (`extension/src/integrity.ts`, through `keycrypt/crypto`):
+  an item hidden, added, replaced by another ciphertext, given another type or brought back from
+  Trash, a manifest that doesn't open, or a counter lower than one it has already seen shows
+  "Your vault may have been changed on the server" above the logins. Before warning it fetches
+  everything once more, in case another device wrote in between. Folders and favourites aren't
+  served to the extension, so the web app checks those. A vault without a manifest yet isn't
+  checked (the web app creates the first one).
 - **Which server.** The user enters their KeyCrypt server's address in the popup (the build's
   default is suggested). Only `https://` addresses are accepted (plus local `http://` addresses on
   development builds), the extension asks for host access to that origin only, and it stores the
@@ -481,8 +490,10 @@ browser.
   to an older ciphertext, items or folders left out or deleted, and changed favourite, folder or
   Trash state, and the browser shows a warning. It does **not** cover: anything the server changed
   before the vault's first manifest was written (trust on first use); a whole-vault rollback served
-  to a browser that has never seen a newer manifest; the created/updated timestamps; shares and the
-  activity log; and reads by the browser extension, which doesn't check the manifest. Items in
+  to a browser that has never seen a newer manifest; the created/updated timestamps; and shares and
+  the activity log. The browser extension checks the logins and authenticator keys it loads (not
+  folders or favourites, which it doesn't receive), and remembers the highest counter it has seen
+  only while its background worker runs. Items in
   Trash for more than 30 days may be missing without a warning (the daily purge deletes them).
   Detection isn't prevention: the server can still refuse to serve the vault.
 - **A substituted public key when sharing.** A malicious server can return its own public key for

@@ -9,6 +9,14 @@ they were written up.
 
 ## [Unreleased]
 
+### Added
+
+- The browser extension checks the vault manifest (ADR 0003) every time the popup loads the
+  vault, as the web app does: a login or authenticator key hidden, added, replaced, given another
+  type or brought back from Trash, a manifest that doesn't open, or an older counter than it has
+  already seen shows "Your vault may have been changed on the server" in the popup, with a link
+  to the vault. It uses the existing crypto (`keycrypt/crypto`); nothing new is stored.
+
 ### Changed
 
 - Prisma 7 (from 6.19). The client is generated into `src/generated/prisma` (not committed) and

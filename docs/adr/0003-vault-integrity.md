@@ -101,6 +101,8 @@ VaultMeta  : manifestCiphertext, manifestIv, manifestCounter (plain text)
   a stale vault to a device that has never seen a newer counter (a new browser), and change
   plain-text timestamps (`createdAt`, `updatedAt`), which the manifest doesn't record. Shares and the
   activity log aren't in the manifest. The browser extension sends manifest updates with its saves
-  but doesn't check the manifest when it reads items.
+  and, since 0.5.0, checks the logins and authenticator keys it reads against the manifest
+  (`extension/src/integrity.ts`); folders and favourites aren't served to it, and it remembers the
+  counter only while its background worker runs.
 - Writes made by a client that doesn't send a manifest (an old open tab from before this change)
   are accepted but leave the manifest stale; the next check reports them as unexpected or changed.
