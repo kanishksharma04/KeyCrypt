@@ -9,8 +9,16 @@ they were written up.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
 ### Added
 
+- A production health check (`.github/workflows/production-health.yml`): every 15 minutes it
+  calls `/api/health` with retries, opens one issue labelled `incident` when production stays
+  down and closes it when production answers again.
+- The privacy policy has a "Browser extension" section (what the extension keeps and sends), and
+  `extension/STORE_LISTING.md` lists each permission, the data handled and the default server for
+  the store submissions. The extension's version now follows the app's.
 - The browser extension checks the vault manifest (ADR 0003) every time the popup loads the
   vault, as the web app does: a login or authenticator key hidden, added, replaced, given another
   type or brought back from Trash, a manifest that doesn't open, or an older counter than it has
@@ -19,6 +27,9 @@ they were written up.
 
 ### Changed
 
+- Crypto feature freeze until the independent audit report: no new cryptographic features or
+  primitives in `src/lib/crypto`, only bug and security fixes, and the size budget stays at 2,100
+  lines (addendum to [ADR 0002](docs/adr/0002-product-direction.md)).
 - Prisma 7 (from 6.19). The client is generated into `src/generated/prisma` (not committed) and
   connects through the node-postgres driver adapter (`@prisma/adapter-pg`), with no native query
   engine, so `binaryTargets` is gone. The CLI reads the database URL from the new
@@ -401,7 +412,8 @@ workflow stopped before deploying, so production never ran 0.4.0; 0.4.1 has the 
   props from the server layout
 - Strength meter bars rendering on empty master password field
 
-[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.5...HEAD
+[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.5...v0.5.0
 [0.4.5]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.2...v0.4.3
