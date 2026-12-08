@@ -10,6 +10,9 @@
 > - **Check eligibility before anything else** (see "Does KeyCrypt qualify?").
 > - Facts below were read from NLnet's site on 3 December 2026. Check them again on the day you
 >   submit.
+> - The code to audit is pinned to release `v0.5.0` (commit `4cd115b`, 8 December 2026), the same
+>   pin as [docs/audit/request-for-proposals.md](../audit/request-for-proposals.md). The crypto
+>   core is frozen until the report ([ADR 0002 addendum](../adr/0002-product-direction.md)).
 
 ## The calls
 
@@ -67,16 +70,23 @@ Fill in your own rate (the form asks "What hourly/daily/monthly rate did you use
 NLnet provides the audit as a support service, the audit itself may not need to be in this budget;
 the budget then covers the work around it. Ask NLnet which applies.
 
-| Task                                                                                                           | Hours   | Cost      |
-| -------------------------------------------------------------------------------------------------------------- | ------- | --------- |
-| Audit preparation: refresh the review pack and test vectors, freeze the audited commit, answer the auditors    | [hours] | [€]       |
-| Independent security audit (only if not provided by NLnet's support services)                                  | n/a     | [€ quote] |
-| Fixing the audit's findings, with tests, and publishing the report                                             | [hours] | [€]       |
-| Deploy exactly the build the release hashes (build once in CI, deploy the prebuilt output) and signed releases | [hours] | [€]       |
-| Vault integrity against a malicious server: per-item versions in the AAD and an authenticated item list        | [hours] | [€]       |
-| Vault-key rotation, and signed shares so recipients can verify the sender                                      | [hours] | [€]       |
-| Documentation for self-hosters and reviewers                                                                   | [hours] | [€]       |
-| **Total** (between €5,000 and €50,000 for a first grant)                                                       |         | **[€]**   |
+| Task                                                                                                        | Hours   | Cost      |
+| ----------------------------------------------------------------------------------------------------------- | ------- | --------- |
+| Audit support: answer the auditors, keep the review pack and test vectors current, re-pin if code moves     | [hours] | [€]       |
+| Independent security audit (only if not provided by NLnet's support services)                               | n/a     | [€ quote] |
+| Fixing the audit's findings, with tests, and publishing the report and the response to each finding         | [hours] | [€]       |
+| Shared vaults: replace the vault key when a member is removed, and cover shared items with a manifest       | [hours] | [€]       |
+| Emergency access, as designed in [ADR 0005](../adr/0005-shared-vaults-and-emergency-access.md), after audit | [hours] | [€]       |
+| Documentation for self-hosters and reviewers                                                                | [hours] | [€]       |
+| **Total** (between €5,000 and €50,000 for a first grant)                                                    |         | **[€]**   |
+
+Already done, so not in the budget (NLnet funds work still to do; describe these as what the
+project has already delivered): deploying exactly the build the release hashes, signed releases
+and a post-deploy smoke test with rollback (0.4.0–0.4.3); the vault manifest against withheld,
+rolled-back and changed items, in the web app and the extension
+([ADR 0003](../adr/0003-vault-integrity.md)); vault-key rotation and signed shares; shared vaults;
+encrypted imports; the review pack, threat model and test vectors; and audit preparation itself
+(the request is pinned to `v0.5.0`).
 
 ### Comparison with other efforts (max. 4,000 characters)
 
@@ -87,12 +97,19 @@ build verification, and a one-container self-hosted setup.
 
 ### Significant technical challenges (max. 4,000 characters)
 
-- Making a web app's delivered code verifiable: today Vercel's hosted build of a tagged commit
-  produces different files from the CI build that published the manifest (found on v0.3.0), so the
-  fix is deploying the hashed build itself.
-- Detecting rollback and withheld items without a trusted server (threat model, "Future work").
-- Rotating the vault key safely across items, folders, sharing keys, recovery and passkey wraps.
-- Authenticating share senders while keeping the server unable to read shares.
+- Fixing audit findings without breaking existing vaults: every stored format is fixed by test
+  vectors, so a change to a construction needs a migration that runs in the browser.
+- Cutting off a removed shared-vault member: re-keying means re-encrypting every shared item and
+  re-sealing the key for each remaining member, from one member's browser, without the server
+  learning anything.
+- Extending rollback detection to shared vaults, where several people write and no single
+  browser's counter is authoritative.
+- Emergency access: letting a trusted contact in after a waiting period, without giving the server
+  a way in (ADR 0005's design).
+- Already solved, and worth describing as experience: making a web app's delivered code
+  verifiable (Vercel's own build of a tagged commit differed from the CI build, found on v0.3.0,
+  so releases now deploy the hashed build), detecting rollback and withheld items without a
+  trusted server, rotating the vault key across every wrap, and authenticating share senders.
 
 ### Ecosystem, dependencies, main users (max. 2,000 characters)
 
@@ -112,23 +129,28 @@ None so far (confirm before submitting).
 
 ## Scope for the auditors
 
-From [docs/security-review.md](../security-review.md) §1: the crypto module (`src/lib/crypto`), the
-browser flows that derive, wrap and re-wrap keys, the item and folder payload envelopes and their
-AAD, the in-memory key and auto-lock, every server action and its validation, sign-in (password,
-TOTP, passkeys, re-authentication, sessions, rate limits), the extension API and the extension's key
-handling, the CSP and headers, and the encrypted offline copy. Out of scope: hosting, the database,
-email delivery and the browser itself.
+Release `v0.5.0`, from [docs/security-review.md](../security-review.md) §1: the crypto module
+(`src/lib/crypto`, about 2,060 code lines, frozen until the report), the browser flows that derive,
+wrap and re-wrap keys, the item and folder payload envelopes and their AAD, the vault manifest,
+shared vaults (key delivery, signatures, roles), encrypted imports (Bitwarden encrypted exports,
+KeePass through `kdbxweb`), the in-memory key and auto-lock, every server action and its
+validation, the operator page, sign-in (password, TOTP, passkeys, re-authentication, sessions,
+rate limits) with and without email delivery, the extension API and the extension's key handling
+and manifest check, the CSP and headers, the encrypted offline copy, and the release workflow
+(build once, hash, sign, deploy, smoke test, roll back). Out of scope: hosting, the database, email
+delivery and the browser itself.
 
 ## Milestones (each one a payment request)
 
-1. **Audit-ready**: review pack and test vectors current; audited commit tagged; auditors briefed.
+1. **Audit started**: auditors briefed on `v0.5.0` (already tagged, with the review pack and test
+   vectors current), or on a later release re-pinned with a list of changes.
 2. **Audit report received**: findings triaged with severities, as in SECURITY.md.
 3. **Findings fixed**: every critical and high finding fixed with tests, the rest fixed or explained;
-   the report published with the fixes.
-4. **Verifiable deployments**: production serves the exact build the release hashed, releases are
-   signed, and `verify:deployment` passes against the demo.
-5. **Integrity and rotation**: vault-key rotation, signed shares, and rollback detection shipped and
-   documented.
+   the report published with the fixes; the crypto freeze lifted.
+4. **Shared vaults hardened**: re-key on member removal and rollback detection for shared items,
+   shipped with test vectors and documented.
+5. **Emergency access**: built to ADR 0005, with test vectors, and included in a retest or a
+   follow-up review.
 
 ## Before submitting
 

@@ -10,8 +10,24 @@ KeyCrypt has **not** had an independent audit yet. Findings go through
 [SECURITY.md](../SECURITY.md) (GitHub private vulnerability reporting). The request for proposals
 for that audit, with the commit to review, is [docs/audit/request-for-proposals.md](audit/request-for-proposals.md).
 
-Last refreshed 26 November 2026, for commit `1588c17` (passkeys and PRF unlock, signed shares,
-vault-key rotation and the vault manifest included).
+Last refreshed 8 December 2026, for release `v0.5.0` (commit `4cd115b`,
+`4cd115b228ceb4ac3c438af266a9179e2b654b8a`): passkeys and PRF unlock, signed shares, vault-key
+rotation, the vault manifest (in the web app and the extension), shared vaults and encrypted
+imports included.
+
+**New since the first edition of this pack (26 November 2026):**
+
+| Change                                                                     | Where to look                                                                                      |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Encrypted imports: Bitwarden encrypted exports, KeePass databases          | [§5 Encrypted imports](#encrypted-imports), [ADR 0004](adr/0004-encrypted-imports.md)              |
+| Shared vaults (families) with owner, editor and viewer roles               | [§5 Shared vaults](#shared-vaults), [ADR 0005](adr/0005-shared-vaults-and-emergency-access.md)     |
+| The browser extension checks the vault manifest                            | [§5 Vault manifest](#vault-manifest), `extension/src/integrity.ts`                                 |
+| Operator page (`/admin`): account records and configuration health only    | [§1](#1-scope), threat model "Operators (/admin)"                                                  |
+| Servers without email delivery: accounts verified at sign-up, no reset     | [§8](#8-known-limitations)                                                                         |
+| Crypto feature freeze until the audit report                               | [Size budget](#size-budget), [ADR 0002 addendum](adr/0002-product-direction.md)                    |
+| Release: production smoke test after deploy, automatic rollback on failure | `.github/workflows/release.yml`, `scripts/smoke-test.mjs`                                          |
+| No polynomial regexes in SSH and TOTP parsing                              | `src/lib/crypto/ssh.ts`, `totp.ts` (only bug fixes in the crypto core since)                       |
+| Zod 4 and Prisma 7 (driver adapter `@prisma/adapter-pg`, no native engine) | `src/schemas/*`, `src/lib/db.ts`; behaviour unchanged, every server action still answers as before |
 
 ## Contents
 
@@ -27,20 +43,22 @@ vault-key rotation and the vault manifest included).
 
 ## 1. Scope
 
-| Area              | Files                                                                                                                                                                                           | Why it matters                                                                                       |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Crypto primitives | `src/lib/crypto/*` (public API: `index.ts`)                                                                                                                                                     | Every key derivation, wrap, encryption and AAD lives here. Nothing else may implement crypto.        |
-| Browser flows     | `src/features/vault/vault-crypto.ts` (setup, unlock, v1→v2 upgrade, recovery), `change-master-password.ts`, `passkey-unlock.ts`, `sharing.ts`, `rotate-vault-key.ts`                            | Where keys are derived, unwrapped and re-wrapped, and where extractable copies briefly exist.        |
-| Vault manifest    | `src/lib/crypto/manifest.ts`, `src/features/vault/vault-manifest.ts`, `vault-writes.ts`, `vault-integrity.tsx`, `src/server/manifest.ts`                                                        | Detects withheld, rolled-back and changed items ([ADR 0003](adr/0003-vault-integrity.md)).           |
-| Payload modules   | `src/features/vault/item-payload.ts` (`sealItem`/`openItem`), `folder-payload.ts` (`sealFolderName`), `src/features/vault/import/seal.ts`                                                       | The plaintext envelopes and which AAD each ciphertext is bound to.                                   |
-| Key in memory     | `src/lib/crypto/vault-key.ts`, `src/providers/vault-lock-provider.tsx`, `src/lib/vault-lock.ts`                                                                                                 | Non-extractable vault key, auto-lock.                                                                |
-| Server actions    | `src/server/*.ts` (`"use server"`), schemas in `src/schemas/server.ts` and `src/schemas/auth.ts`                                                                                                | Must accept and return ciphertext only, scope every query by the session user, validate every input. |
-| Auth              | `src/lib/auth.ts`, `auth.config.ts`, `authorize-credentials.ts`, `authorize-passkey.ts`, `webauthn.ts`, `two-factor.ts`, `reauth.ts`, `session-version.ts`, `password.ts`, `rate-limit.ts`      | Protects the account (not the vault). A bypass gives ciphertext and metadata, not plaintext.         |
-| Extension API     | `src/app/api/ext/items/route.ts`, `vault-meta/route.ts`, `manifest/route.ts`, `extension/src/*`                                                                                                 | Same crypto (`keycrypt/crypto` = `src/lib/crypto/index.ts`), session cookie, CSRF checks.            |
-| Headers and CSP   | `src/proxy.ts` (`buildCsp`), `next.config.ts`                                                                                                                                                   | The main defence against injected script is the CSP; see [§7](#csp).                                 |
-| Shared vaults     | `src/features/vault/shared-vaults.ts`, `shared-vaults-view.tsx`, `src/server/shared-vault-actions.ts` ([ADR 0005](adr/0005-shared-vaults-and-emergency-access.md))                              | A per-vault key sealed and signed for each member; roles enforced by the server.                     |
-| Encrypted imports | `src/lib/crypto/bitwarden-export.ts`, `src/lib/crypto/kdbx.ts`, and the `kdbxweb` dependency (KDBX parsing and decryption, outside `src/lib/crypto`; [ADR 0004](adr/0004-encrypted-imports.md)) | Untrusted files decrypted in the browser; KDF settings from the file are bounds-checked.             |
-| Offline copy      | `src/features/vault/offline-cache.ts`, `public/sw.js`                                                                                                                                           | Encrypted vault persisted in IndexedDB.                                                              |
+| Area              | Files                                                                                                                                                                                           | Why it matters                                                                                            |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Crypto primitives | `src/lib/crypto/*` (public API: `index.ts`)                                                                                                                                                     | Every key derivation, wrap, encryption and AAD lives here. Nothing else may implement crypto.             |
+| Browser flows     | `src/features/vault/vault-crypto.ts` (setup, unlock, v1→v2 upgrade, recovery), `change-master-password.ts`, `passkey-unlock.ts`, `sharing.ts`, `rotate-vault-key.ts`                            | Where keys are derived, unwrapped and re-wrapped, and where extractable copies briefly exist.             |
+| Vault manifest    | `src/lib/crypto/manifest.ts`, `src/features/vault/vault-manifest.ts`, `vault-writes.ts`, `vault-integrity.tsx`, `src/server/manifest.ts`                                                        | Detects withheld, rolled-back and changed items ([ADR 0003](adr/0003-vault-integrity.md)).                |
+| Payload modules   | `src/features/vault/item-payload.ts` (`sealItem`/`openItem`), `folder-payload.ts` (`sealFolderName`), `src/features/vault/import/seal.ts`                                                       | The plaintext envelopes and which AAD each ciphertext is bound to.                                        |
+| Key in memory     | `src/lib/crypto/vault-key.ts`, `src/providers/vault-lock-provider.tsx`, `src/lib/vault-lock.ts`                                                                                                 | Non-extractable vault key, auto-lock.                                                                     |
+| Server actions    | `src/server/*.ts` (`"use server"`), schemas in `src/schemas/server.ts` and `src/schemas/auth.ts`                                                                                                | Must accept and return ciphertext only, scope every query by the session user, validate every input.      |
+| Auth              | `src/lib/auth.ts`, `auth.config.ts`, `authorize-credentials.ts`, `authorize-passkey.ts`, `webauthn.ts`, `two-factor.ts`, `reauth.ts`, `session-version.ts`, `password.ts`, `rate-limit.ts`      | Protects the account (not the vault). A bypass gives ciphertext and metadata, not plaintext.              |
+| Extension API     | `src/app/api/ext/items/route.ts`, `vault-meta/route.ts`, `manifest/route.ts`, `extension/src/*` (manifest check: `extension/src/integrity.ts`)                                                  | Same crypto (`keycrypt/crypto` = `src/lib/crypto/index.ts`), session cookie, CSRF checks.                 |
+| Headers and CSP   | `src/proxy.ts` (`buildCsp`), `next.config.ts`                                                                                                                                                   | The main defence against injected script is the CSP; see [§7](#csp).                                      |
+| Shared vaults     | `src/features/vault/shared-vaults.ts`, `shared-vaults-view.tsx`, `src/server/shared-vault-actions.ts` ([ADR 0005](adr/0005-shared-vaults-and-emergency-access.md))                              | A per-vault key sealed and signed for each member; roles enforced by the server.                          |
+| Encrypted imports | `src/lib/crypto/bitwarden-export.ts`, `src/lib/crypto/kdbx.ts`, and the `kdbxweb` dependency (KDBX parsing and decryption, outside `src/lib/crypto`; [ADR 0004](adr/0004-encrypted-imports.md)) | Untrusted files decrypted in the browser; KDF settings from the file are bounds-checked.                  |
+| Offline copy      | `src/features/vault/offline-cache.ts`, `public/sw.js`                                                                                                                                           | Encrypted vault persisted in IndexedDB.                                                                   |
+| Operators         | `src/server/admin-actions.ts`, `src/lib/admin.ts`, `src/lib/config-health.ts`                                                                                                                   | `ADMIN_EMAILS` accounts, after re-authentication; account records only, never vault data.                 |
+| Email (optional)  | `src/lib/email.ts`, `src/server/auth-actions.ts` (sign-up, verification, reset), `src/lib/authorize-credentials.ts`                                                                             | Without SMTP, accounts are verified at sign-up and password reset is off; see [§8](#8-known-limitations). |
 
 Out of scope for a crypto review, but listed in the threat model: hosting, the database, email
 delivery, and the browser itself.
@@ -56,6 +74,13 @@ about 15%), was raised to 1,950 by [ADR 0003](adr/0003-vault-integrity.md) for t
 and to 2,100 by [ADR 0004](adr/0004-encrypted-imports.md) for encrypted imports. The
 number lives in `scripts/lib/crypto-budget.mjs`; raising it needs an ADR in [docs/adr](adr/) that
 explains what auditors gain from reading more. `pnpm check:budget --files` lists lines per file.
+At `v0.5.0` the core is 2,061 code lines in 27 files.
+
+**Crypto feature freeze.** From 7 December 2026 until the audit report is published, the crypto
+core takes only bug and security fixes: no new algorithms, key types, KDFs, payload formats, AAD
+labels or modules, and the budget can't be raised
+([ADR 0002 addendum](adr/0002-product-direction.md)). The code you review is the code that ships
+until your findings are fixed.
 
 ## 2. Getting started
 
@@ -280,6 +305,36 @@ every popup load in the extension (extension/src/integrity.ts, through keycrypt/
 vaults without one: built from the server's rows on the next load (trust on first use)
 ```
 
+### Shared vaults
+
+```
+owner's browser:   shared vault key = random AES-256 (extractable only to seal it)
+                   for each member (and the owner): sealShare({ key }, member's ECDH public key,
+                     ctx { shareId: vaultId, ownerId, recipientId: member, type SHARED_VAULT_KEY })
+                     + signShare with the owner's signing key
+                   name  = AES-GCM(vault key, AAD kc:v2-svault-name|vaultId)
+createSharedVaultAction / addSharedVaultMemberAction (owner only) ── stores the sealed copies
+member's browser:  verifyShareSignature (owner's signing key) BEFORE openShare; unsigned or
+                   wrongly signed → the key is not opened; result imported non-extractable
+items:             AES-GCM(vault key, AAD kc:v2-svault-item|vaultId|itemId|type), ids from the browser
+server:            every query by vaultId AND the session user's membership row; role checks
+                   (OWNER: members, roles, delete; EDITOR: items; VIEWER: read); others get "not found"
+removing a member: their row and sealed copy are deleted; the vault key is NOT replaced
+```
+
+### Encrypted imports
+
+```
+Bitwarden "password protected" JSON: decryptBitwardenExport (src/lib/crypto/bitwarden-export.ts)
+  KDF from the file, bounds-checked first (PBKDF2 5,000–2,000,000; Argon2id t 2–10,
+  m 16–1,024 MiB, p 1–16) → HKDF-Expand to encryption + MAC keys → HMAC check → AES-CBC
+KeePass .kdbx: readKdbx (src/lib/crypto/kdbx.ts) wraps kdbxweb 2.1.1 (pinned, loaded on demand),
+  which parses and decrypts (AES or ChaCha20, HMAC block checks); KeyCrypt supplies its Argon2
+  (hash-wasm), refusing settings outside Argon2d/id v1.3, 8 KiB–1 GiB, t 1–100, p 1–16
+both:  everything in the browser; the file password is never sent; entries are then sealed like
+       any import (below)
+```
+
 ### Export and import
 
 ```
@@ -403,6 +458,18 @@ Accepted and documented in the threat model's
 - **Metadata**: item types, counts, sizes, timestamps, folder membership, who shares with whom
   and the activity log (IP, browser) are visible to the server.
 - **Compromised device, phishing, weak master passwords, side channels in the browser.**
+- **Shared vaults** ([ADR 0005](adr/0005-shared-vaults-and-emergency-access.md)): removing a member
+  doesn't replace the vault key, so a removed member who kept it could read ciphertext a malicious
+  server later gives them; shared vaults aren't in the vault manifest, so withheld or rolled-back
+  shared items aren't detected; roles are enforced by the server only (an editor's or viewer's
+  browser holds the same key).
+- **Encrypted imports**: KDBX parsing and decryption is third-party code (`kdbxweb`) outside the
+  size budget, run on untrusted files; Bitwarden "account restricted" exports aren't supported.
+  Once decrypted, imported data is as safe as the rest of the vault.
+- **Servers without email delivery**: when SMTP isn't configured, new accounts are marked verified
+  at sign-up (nobody proves they own the address) and "Forgot password?" is turned off, so a
+  forgotten account password can't be reset by email. The vault is unaffected: its master
+  password and recovery key are separate.
 - **The account password reaches the server** (TLS) at sign-in and is stored as an Argon2id hash;
   it is a different secret from the master password, which the setup form enforces only for exact
   equality.
@@ -430,4 +497,13 @@ Accepted and documented in the threat model's
   decrypts? Can a server make a share it created, or changed, show as "Verified sender" without
   substituting the owner's signing key?
 - Vault manifest: can the server hide, roll back or change an item, or reorder writes, without a
-  warning on the next load (outside the limits in ADR 0003)? Is the counter check race-free?
+  warning on the next load (outside the limits in ADR 0003)? Is the counter check race-free? Does
+  the extension's check (`extension/src/integrity.ts`) miss anything the web app's catches for the
+  item types it loads?
+- Shared vaults: can a server give a member a key of its own, or a key bound to another vault or
+  member, without the signature check failing? Can an editor or viewer reach another vault, or an
+  action their role doesn't allow, through any server action?
+- Encrypted imports: can a crafted Bitwarden export or KDBX file get past the KDF bounds, exhaust
+  memory or CPU, or make the browser trust data that failed its MAC?
+- Servers without email: does any path still trust an unverified address, or reveal which accounts
+  exist through the sign-up or reset responses?
