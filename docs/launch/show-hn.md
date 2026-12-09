@@ -1,140 +1,133 @@
-# Launch drafts (not posted)
+# Show HN: facts and checklist for v0.5.0 (not posted)
 
-Drafts for you to edit. Nothing here has been posted anywhere. They describe v0.3.0; check every
-claim against the release on the day, and fill in the bracketed parts.
+**Status: not posted.** Nothing in `docs/launch/` has been posted or submitted anywhere. Checked
+against release `v0.5.0` (commit `4cd115b`) on 9 December 2026. Other launch notes:
+[r-selfhosted.md](r-selfhosted.md), [awesome-selfhosted.md](awesome-selfhosted.md).
 
-Before posting:
+**Write the post yourself.** Hacker News's guidelines say: "Please don't put generated text in HN
+posts. ... HN is for sharing between humans. For the same reason, please don't automate posting."
+So this file holds checked facts, the venue's rules and likely questions, not post text. Use them
+as notes and write the title and text in your own words.
 
-- [x] v0.3.0 is tagged and its GitHub Release has `build-manifest.sha256.json`.
-- [ ] The Docker image `ghcr.io/kanishksharma04/keycrypt:0.3.0` is on GHCR (amd64 and arm64).
-- [ ] `pnpm verify:deployment https://keycrypt-woad.vercel.app` matches the release manifest.
-      **It doesn't yet:** Vercel's build of the tagged commit produces different chunk files from
-      the GitHub Actions build that made the manifest (checked on v0.3.0: 80 missing, 22 extra).
-      Until builds are reproducible across both, don't claim the demo verifies; self-hosters can
-      still verify a build they made themselves.
-- [ ] The demo has your operator name and contact (`OPERATOR_NAME`, `OPERATOR_CONTACT`) on
-      `/terms` and `/privacy`. It already shows the demo banner and is invite-only, so strangers
-      can't create accounts; link the repo, not the demo, unless you hand out the invite code.
+## Show HN rules that apply
+
+From [news.ycombinator.com/showhn.html](https://news.ycombinator.com/showhn.html) and the
+[guidelines](https://news.ycombinator.com/newsguidelines.html), read on 9 December 2026:
+
+- The title begins with "Show HN". No uppercase for emphasis, exclamation points or claims about
+  how great it is; don't editorialise.
+- "The project must be something you've worked on personally and which you're around to discuss."
+- "Please make it easy for users to try your thing out, ideally without barriers such as signups
+  or emails." The demo is invite-only, so the honest "try it" path is `docker compose up` (see
+  the facts below), or handing out the invite code.
+- "New features and upgrades ("Foo 1.3.1 is out") generally aren't substantive enough": post once,
+  for the project, not per release.
+- Don't ask anyone to upvote or comment, and don't delete and repost.
+
+## Before posting
+
+- [x] `v0.5.0` is tagged, and its GitHub Release has `build-manifest.sha256.json` and its Sigstore
+      bundle `build-manifest.sha256.json.sigstore.json`.
+- [x] The Docker image `ghcr.io/kanishksharma04/keycrypt:0.5.0` is on GHCR for `linux/amd64` and
+      `linux/arm64` (also tagged `0.5` and `latest`), signed with cosign, with SLSA provenance
+      and an SBOM (`.github/workflows/docker-publish.yml`). Checked through the registry API.
+- [x] **The demo serves the published build.** `pnpm verify:deployment` against the production
+      URL with the v0.5.0 release manifest, 9 December 2026:
+
+  ```
+  ✓ build ID: deployment 4cd115b228ceb4ac3c438af266a9179e2b654b8a, manifest 4cd115b228ceb4ac3c438af266a9179e2b654b8a (KeyCrypt 0.5.0)
+    fetched 97 files listed in the manifest
+    /: 15 scripts
+    /auth/signin: 18 scripts
+    /auth/signup: 17 scripts
+    /offline: 17 scripts
+    /privacy: 12 scripts
+    /terms: 12 scripts
+
+  MATCH: all 97 files match build 4cd115b228ceb4ac3c438af266a9179e2b654b8a, and the pages load nothing else.
+  ```
+
+  The manifest's signature was checked too, by the Release workflow's own
+  `verify-deployment.mjs --verify-signature` step (run 51517872622). Locally it ran without
+  `--verify-signature` because cosign isn't installed here; run that yourself with cosign
+  before quoting it (the commands are in [docs/verifying-builds.md](../verifying-builds.md)).
+  Since 0.4.0 production is deployed only by the release workflow, from the files it hashed,
+  which is why this now matches (it didn't on v0.3.0).
+
+- [x] The demo shows the demo banner and asks for an invite code at sign-up (`DEMO_MODE`,
+      `SIGNUPS=invite`; checked on the live site).
+- [x] `/.well-known/security.txt` (expires 2027-11-14) and SECURITY.md are current, and GitHub
+      private vulnerability reporting is on.
+- [ ] **The demo names its operator.** `/privacy` and `/terms` still say "no contact details have
+      been configured": set `OPERATOR_NAME` and `OPERATOR_CONTACT` on Vercel and redeploy.
 - [ ] Model training is off for the Vercel team hosting the demo (Team Settings → Model Training;
       the Hobby plan has it on by default).
-- [x] `/.well-known/security.txt` (expires 2027-11-14) and SECURITY.md are current, and GitHub
-      private vulnerability reporting is on, so the contact link works.
-- [ ] You ran the sign-in checklist from CLAUDE.md by hand on the demo after the Auth.js upgrade.
-- [ ] You added real resource figures to the r/selfhosted post (idle RAM, image size).
+- [ ] You ran CLAUDE.md's sign-in checklist by hand on the demo (sign up, verify email, sign in with
+      the right and a wrong password and an unverified email, sign out, unlock the vault).
 - [ ] You have a few hours free to answer comments.
 
----
+## Facts you can use (checked against the code)
 
-## Show HN
+**What it is.** An MIT-licensed password manager for self-hosters and families
+([ADR 0002](../adr/0002-product-direction.md)); Next.js and PostgreSQL; one container plus
+Postgres (`docker-compose.yml`).
 
-**Title** (under 80 characters):
+**The crypto** (all in `src/lib/crypto`, about 2,060 code lines, frozen for features until the
+audit report):
 
-> Show HN: KeyCrypt – a small, self-hostable zero-knowledge password manager
+- Argon2id (64 MiB, t=3, p=1) in the browser turns the master password into a key-encryption key
+  that wraps a random AES-256-GCM vault key. The server stores only the wrapped key.
+- Every item, name included, is encrypted with associated data binding it to its row
+  (`kc:v2|user|item id|type`), so a server can't swap ciphertexts between items or users.
+- A recovery key (128-bit, HKDF) wraps a second copy of the vault key; passkey unlock uses the
+  WebAuthn PRF extension the same way. Passkeys can also be used to sign in.
+- The vault key can be rotated (Settings → Vault key): every item, folder name and the sharing key
+  re-encrypted in one transaction.
+- Read-only sharing between users (ECDH P-256, signed by the sender with ECDSA P-256; key
+  fingerprints to compare out of band) and shared family vaults with owner, editor and viewer
+  roles ([ADR 0005](../adr/0005-shared-vaults-and-emergency-access.md)).
+- A vault manifest, encrypted under the vault key, lists every item's ciphertext hash; the web app
+  and the browser extension warn when the server hides, rolls back or changes an item
+  ([ADR 0003](../adr/0003-vault-integrity.md)).
+- Plain-English explainer: [docs/blog/how-keycrypt-encrypts-your-vault.md](../blog/how-keycrypt-encrypts-your-vault.md).
 
-**URL:** https://github.com/kanishksharma04/KeyCrypt
+**Checking what you're served.** Each release publishes SHA-256 hashes of every file the app
+serves, signed with Sigstore; `pnpm verify:deployment <url>` downloads each one and compares. The
+demo matches v0.5.0 (above). This shows a deployment serves the published build when you check; it
+doesn't help if the build itself is compromised ([docs/verifying-builds.md](../verifying-builds.md)).
 
-**Text:**
+**For reviewers.** [docs/security-review.md](../security-review.md) (invariants, key hierarchy,
+data flows, known limitations, suggested questions), deterministic test vectors from an independent
+reference implementation ([docs/test-vectors.json](../test-vectors.json)), and the
+[threat model](../threat-model.md).
 
-> Hi HN, I built KeyCrypt, an open-source (MIT) password manager that you can self-host with one
-> `docker compose up`. Vaults are encrypted in the browser, so the server stores only ciphertext.
->
-> The crypto, briefly: Argon2id (64 MiB, t=3) turns your master password into a key-encryption key
-> that wraps a random AES-256-GCM vault key. Every item, including its name, is encrypted with
-> associated data that binds it to its own row (user, item id, type), so the server can't swap
-> ciphertexts between items. There's a recovery key (HKDF-wrapped copy of the vault key),
-> optional passkey sign-in and passkey unlock (WebAuthn PRF), read-only sharing between users
-> (ECDH P-256), TOTP, a browser extension, and an installable offline read-only copy.
-> I wrote up how it works in plain English here:
-> https://github.com/kanishksharma04/KeyCrypt/blob/main/docs/blog/how-keycrypt-encrypts-your-vault.md
->
-> What it isn't: it hasn't been audited, it has one maintainer, and there's no native mobile app.
-> Like every web-based password manager, it trusts the JavaScript the server sends. Each release
-> publishes SHA-256 hashes of every file the app serves (all of `/_next/static`, including the
-> unlock page's code and the Argon2id worker, plus the service worker), and a script downloads
-> each one from a deployment and compares them. That shows a server is serving the published
-> build; it doesn't help if the build itself is compromised. The threat model lists what's not
-> covered, including rollback of items by a malicious server, shares whose sender isn't
-> authenticated, and the vault key not being rotated when you change your master password.
->
-> For reviewers there's a review pack with invariants, data flows and deterministic test vectors
-> for every construction:
-> https://github.com/kanishksharma04/KeyCrypt/blob/main/docs/security-review.md. I'd especially
-> like feedback on the key hierarchy and the sharing design.
->
-> Why build another one? I wanted something small enough to read in an afternoon and run on a
-> cheap VPS, with the design written down. Happy to answer questions.
+**What it isn't** (say this up front):
 
-**Notes for you:**
+- Not audited. An audit request is out, pinned to v0.5.0; there's no report yet.
+- One maintainer.
+- No native mobile app and no mobile autofill (web app, installable, with an offline read-only
+  copy).
+- Like every web-based password manager it trusts the JavaScript the server sends; build
+  verification narrows this but doesn't remove it.
+- The browser extension (Chrome, Firefox) isn't in the stores yet; it can be built from the repo
+  and pointed at any KeyCrypt server.
+- The vault manifest detects but doesn't prevent; it doesn't cover shared vaults, timestamps or
+  vaults the server changed before their first manifest (trust on first use). Removing a member
+  from a shared vault doesn't re-key it.
 
-- HN dislikes marketing language; keep "first", "most secure", "military-grade" out.
-- Expect: "why not Bitwarden/Vaultwarden?" Answer with who KeyCrypt is for (small, readable,
-  self-hostable) and the sourced comparison in `docs/positioning.md`, without knocking them.
-- Expect: "web crypto is broken because the server serves the JS". Agree, point to the threat
-  model and build verification, and don't oversell it: verification shows what _you_ were served
-  when you checked, not what someone else gets.
-- Expect questions about the two passwords (account and master). ADR 0001 explains why, and
-  passkeys can replace both for everyday use.
-- The demo is invite-only. Link the repo; if you link the demo, say sign-ups need an invite.
+## Questions to expect
 
----
+- **"Why not Bitwarden or Vaultwarden?"** Who it's for: small, readable, self-hostable, with the
+  design written down. [docs/positioning.md](../positioning.md) has a sourced comparison; don't
+  knock the others, they're more mature.
+- **"Web crypto is broken because the server serves the JS."** Agree; point to the threat model and
+  build verification, and don't oversell it: verification shows what _you_ were served when you
+  checked, not what someone else gets.
+- **"Two passwords?"** [ADR 0001](../adr/0001-account-and-master-password.md) explains the account
+  and master passwords; passkeys can replace both for everyday use.
+- **"Has it been audited?"** No. The request for proposals and the reviewer's guide are public
+  ([docs/audit/](../audit/)); crypto features are frozen until the report.
+- **"Can I try it?"** `docker compose up -d --wait` locally (HTTPS is only needed beyond
+  localhost); the demo needs an invite code.
 
-## r/selfhosted
-
-**Title:**
-
-> KeyCrypt: a small zero-knowledge password manager you can run with Docker Compose (MIT, Postgres, multi-arch image)
-
-**Flair:** Release (or whatever the subreddit's current equivalent is)
-
-**Text:**
-
-> I've been building KeyCrypt, a self-hostable password manager, and it's at a point where I'd like
-> other self-hosters to try it.
->
-> **Running it**
->
-> ```bash
-> # docker-compose.yml from the repo; AUTH_SECRET and POSTGRES_PASSWORD in .env
-> docker compose up -d --wait
-> ```
->
-> There's a step-by-step guide covering HTTPS with Caddy, Traefik or nginx, every setting,
-> backups and upgrades: https://github.com/kanishksharma04/KeyCrypt/blob/main/docs/self-hosting.md
->
-> - Image: `ghcr.io/kanishksharma04/keycrypt` (amd64 and arm64; tags `0.3.0`, `0.3`, `latest`),
->   with provenance and an SBOM attached.
-> - Needs PostgreSQL 16 (bundled in the compose file). Migrations run when the container starts.
-> - Resource use: [idle RAM of the app container] and [image size], plus PostgreSQL. Argon2id
->   runs in the browser, so unlocking costs the server nothing.
-> - HTTPS is required beyond localhost (browsers only allow Web Crypto on secure origins), so put
->   it behind a reverse proxy. Set `TRUSTED_IP_HEADER` to the header your proxy overwrites with
->   the client IP, so rate limits see real addresses (the guide has config for all three).
-> - For a family or private instance, `SIGNUPS=invite` (with an invite code) or `SIGNUPS=closed`.
-> - Single container is fine; rate limits are kept in memory (bounded) unless you add Upstash.
-> - No telemetry, no analytics. The only outbound request is the opt-in Have I Been Pwned check
->   (k-anonymity, first 5 hex chars of a SHA-1).
->
-> **What you get:** logins (with password history and TOTP), notes, API keys, Wi-Fi passwords,
-> authenticator codes, SSH keys, payment cards, identities; folders; Trash; encrypted export and
-> imports from Bitwarden, 1Password, LastPass and Chrome; passkeys; read-only sharing; a browser
-> extension (Chrome/Firefox, built for your own server's URL for now); an installable offline
-> read-only copy.
->
-> **Security model:** everything is encrypted in the browser (Argon2id → wrapped AES-256-GCM
-> vault key; item names encrypted too). The server, and you as its operator, can't read vaults,
-> which also means you can't recover a user's vault if they lose their master password and
-> recovery key. It's not audited and has one maintainer, so weigh that before moving your main
-> vault. The threat model is in the repo, including what it doesn't cover.
->
-> **Backups:** `scripts/backup.sh` writes a gzipped, timestamped `pg_dump` and keeps the newest 14;
-> `scripts/restore.sh` restores one in a single transaction. Keep your `.env` too, and have users
-> keep encrypted exports.
->
-> Repo: https://github.com/kanishksharma04/KeyCrypt. Feedback and issues welcome, especially from
-> anyone who runs it behind an unusual reverse proxy.
-
-**Notes for you:**
-
-- r/selfhosted asks for clear install steps and resource use; replace the bracketed figures with
-  numbers from your own instance (`docker image ls`, `docker stats --no-stream`) before posting.
-- Check the subreddit's current self-promotion rules on the day.
+Keep marketing words out: no "first", "most secure", "military-grade".
