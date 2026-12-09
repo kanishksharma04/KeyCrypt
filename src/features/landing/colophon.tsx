@@ -39,6 +39,11 @@ export function Colophon() {
           <p className={cn(MONO, "text-faint mb-4")}>Resources</p>
           <ul className="space-y-2.5 text-sm">
             <li>
+              <Link href="/blog" className="hover:text-brand-deep transition-colors">
+                Blog
+              </Link>
+            </li>
+            <li>
               <ExternalLink href={`${REPO}#readme`}>Documentation</ExternalLink>
             </li>
             <li>

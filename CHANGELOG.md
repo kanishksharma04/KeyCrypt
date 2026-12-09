@@ -11,6 +11,11 @@ they were written up.
 
 ### Added
 
+- A blog at `/blog`, linked from the landing page's footer. Posts are the Markdown files in
+  `docs/blog`, compiled into the build and rendered by a small built-in renderer (React elements,
+  no Markdown dependency, CSP unchanged). Published: "How KeyCrypt encrypts your vault" (brought
+  up to date with key rotation, signed shares and the vault manifest) and "How to check that a
+  KeyCrypt deployment runs the published build".
 - `AUDIT_RETENTION_DAYS` sets how long the activity log (with IP addresses and browsers) is kept:
   a whole number of days from 7 to 365, default 180, checked at start-up and by `pnpm check:env`.
   The privacy page, Settings → Recent activity and the landing page show the configured value.

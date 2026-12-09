@@ -21,6 +21,11 @@ const nextConfig: NextConfig = {
   // Silence workspace-root detection warning when parent lockfiles exist
   turbopack: {
     root: __dirname,
+    rules: {
+      // The blog's posts (docs/blog/*.md) are compiled in as strings by
+      // import.meta.glob(..., { query: "?raw" }) in src/features/blog/posts.ts.
+      "*.md": { condition: { query: "?raw" }, type: "text" },
+    },
   },
 
   // Legacy route: the dashboard moved to /vault/dashboard.

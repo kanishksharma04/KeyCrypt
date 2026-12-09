@@ -1,6 +1,8 @@
 ---
 title: How KeyCrypt encrypts your vault
-status: draft
+date: 2026-12-09
+summary: What happens between your master password and the ciphertext the server stores, and what that design still doesn't protect against.
+status: published
 ---
 
 # How KeyCrypt encrypts your vault
@@ -55,7 +57,9 @@ can ask the browser to encrypt or decrypt with it, but can't read its bytes. Whe
 
 Why the extra layer, instead of using the Argon2id output directly? Because it makes changes
 cheap. Changing your master password only re-wraps the same vault key under a new KEK: none of
-your items have to be re-encrypted. The same trick gives you a recovery key.
+your items have to be re-encrypted. The same trick gives you a recovery key. If you think the
+vault key itself was exposed, **Settings → Vault key** replaces it: your browser re-encrypts
+every item and folder name under a new random key and sends it all back in one transaction.
 
 ## The recovery key
 
@@ -87,7 +91,20 @@ quietly showing the wrong thing.
 
 Folder names are encrypted the same way, with their own label. Sharing an item with another
 KeyCrypt user uses their public key (ECDH on P-256) to wrap a fresh key for just that item, so
-only they can open it.
+only they can open it, and your browser signs the share (ECDSA on P-256) so theirs can check it
+came from you. Shared family vaults reuse the same mechanism to hand each member the vault's own
+key.
+
+## Noticing a server that tampers
+
+Encryption stops the server from reading or forging an item, but on its own it can't stop the
+server from leaving an item out, or serving last month's version of a password you've since
+changed. So every time you save, your browser also updates an encrypted **vault manifest**: a list
+of every item's ciphertext hash, type, folder, favourite and Trash state, with a counter that goes
+up on each change. Each page that lists your vault checks what the server sent against it, and
+the browser remembers the highest counter it has seen. A hidden, rolled-back or altered item shows
+a warning instead of quietly looking normal. The browser extension runs the same check on the
+logins it loads.
 
 ## Moving from v1 to v2
 
@@ -120,10 +137,11 @@ own words, summarised:
   hash of every script in each release, so you can check that a deployment serves the published
   code. That catches a server that swaps in its own code, but not a compromised build, and only
   for the responses you check.
-- **A malicious server can still cause trouble**, short of reading your data. It can serve an
-  older version of an item (for example a password you've since changed), hide items, change
-  which items are favourites or in which folder, or stop serving your vault. KeyCrypt doesn't
-  detect rollback yet; it's planned.
+- **A malicious server can still cause trouble**, short of reading your data. The vault manifest
+  detects hidden, rolled-back and changed items, but detection isn't prevention: the server can
+  still refuse to serve your vault. A browser that has never seen your vault before can't tell an
+  old copy of the whole vault from a current one, and the manifest doesn't cover shared vaults or
+  timestamps.
 - **Metadata is visible.** The server knows how many items you have, of which types, roughly how
   big they are, when they changed, who you share with, and your IP address and browser in the
   activity log.
