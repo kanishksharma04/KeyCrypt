@@ -19,6 +19,10 @@ they were written up.
 - `AUDIT_RETENTION_DAYS` sets how long the activity log (with IP addresses and browsers) is kept:
   a whole number of days from 7 to 365, default 180, checked at start-up and by `pnpm check:env`.
   The privacy page, Settings → Recent activity and the landing page show the configured value.
+- Migration guides for Bitwarden, 1Password, LastPass, KeePass / KeePassXC and Chrome / Edge in
+  `docs/migrate`: how to export, what each importer brings across and what it leaves out, and
+  deleting the plain export afterwards. Settings → Import links each one ("How to export from …")
+  and now mentions KeePass databases in its summary.
 
 ### Changed
 

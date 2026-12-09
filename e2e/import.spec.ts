@@ -37,6 +37,16 @@ test("imports Chrome CSV and a KeyCrypt export, and every item decrypts", async 
   // ── Chrome CSV: format detected, preview with a skipped row ────────────────
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/vault\/settings$/);
+  // A migration guide per app, linked from the dialog.
+  const guides = page.getByRole("list", { name: "Export guides" }).getByRole("link");
+  await expect(guides).toHaveText([
+    "How to export from Bitwarden",
+    "How to export from 1Password",
+    "How to export from LastPass",
+    "How to export from KeePass",
+    "How to export from Chrome or Edge",
+  ]);
+  await expect(guides.last()).toHaveAttribute("href", /\/docs\/migrate\/chrome\.md$/);
   await page.locator("#import-file").setInputFiles(resolve(FIXTURES, "chrome.csv"));
   await expect(page.locator("#import-format")).toHaveValue("chrome-csv");
   await page.getByRole("button", { name: "Preview import" }).click();

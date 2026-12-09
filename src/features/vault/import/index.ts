@@ -1,4 +1,5 @@
 import { isBitwardenPasswordProtected, isKdbx } from "@/lib/crypto";
+import { REPO_URL } from "@/lib/project-links";
 import { parseBitwardenCsv, parseBitwardenEncryptedJson, parseBitwardenJson } from "./bitwarden";
 import { parseKeePass } from "./keepass";
 import { parseChromeCsv } from "./chrome";
@@ -19,6 +20,15 @@ export const IMPORT_FORMATS: ReadonlyArray<{ id: ImportFormat; label: string }> 
   { id: "lastpass-csv", label: "LastPass (.csv)" },
   { id: "chrome-csv", label: "Chrome / Edge (.csv)" },
   { id: "keycrypt-export", label: "KeyCrypt encrypted export (.json)" },
+];
+
+/** The migration guides in docs/migrate, one per app KeyCrypt imports from. */
+export const IMPORT_GUIDES: ReadonlyArray<{ app: string; href: string }> = [
+  { app: "Bitwarden", href: `${REPO_URL}/blob/main/docs/migrate/bitwarden.md` },
+  { app: "1Password", href: `${REPO_URL}/blob/main/docs/migrate/1password.md` },
+  { app: "LastPass", href: `${REPO_URL}/blob/main/docs/migrate/lastpass.md` },
+  { app: "KeePass", href: `${REPO_URL}/blob/main/docs/migrate/keepass.md` },
+  { app: "Chrome or Edge", href: `${REPO_URL}/blob/main/docs/migrate/chrome.md` },
 ];
 
 /** Guess the format from the file's content. Null if it isn't recognised. */

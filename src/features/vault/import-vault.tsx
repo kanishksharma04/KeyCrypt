@@ -16,6 +16,7 @@ import {
   detectImportFormat,
   PASSWORD_FORMATS,
   IMPORT_FORMATS,
+  IMPORT_GUIDES,
   ImportFormatError,
   importFolderNames,
   parseImportFile,
@@ -152,11 +153,26 @@ export function ImportVault() {
   return (
     <div className="space-y-4">
       <p className="text-muted-foreground text-sm">
-        Supports Bitwarden (JSON or CSV), 1Password, LastPass and Chrome/Edge CSV exports, and
-        KeyCrypt encrypted exports. The file is read in this browser and never uploaded; each item
-        is encrypted here before it is saved. Delete the exported file afterwards: it holds your
-        passwords in plain text.
+        Supports Bitwarden (JSON or CSV), KeePass / KeePassXC databases, 1Password, LastPass and
+        Chrome/Edge CSV exports, and KeyCrypt encrypted exports. The file is read in this browser
+        and never uploaded; each item is encrypted here before it is saved. Delete an unencrypted
+        export afterwards: it holds your passwords in plain text.
       </p>
+
+      <ul aria-label="Export guides" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {IMPORT_GUIDES.map((g) => (
+          <li key={g.app}>
+            <a
+              href={g.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary underline-offset-4 hover:underline"
+            >
+              How to export from {g.app}
+            </a>
+          </li>
+        ))}
+      </ul>
 
       {error && (
         <div
