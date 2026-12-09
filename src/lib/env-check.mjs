@@ -56,6 +56,11 @@ const RULES = {
   SIGNUPS: (v) =>
     ["open", "invite", "closed"].includes(v) ? null : 'must be "open", "invite" or "closed"',
   SIGNUP_INVITE_CODE: (v) => (v.length >= 12 ? null : "must be at least 12 characters"),
+  // Same bounds as src/lib/audit-retention.ts.
+  AUDIT_RETENTION_DAYS: (v) =>
+    /^\d{1,3}$/.test(v) && Number(v) >= 7 && Number(v) <= 365
+      ? null
+      : "must be a whole number of days from 7 to 365",
   ADMIN_EMAILS: (v) =>
     v
       .split(",")

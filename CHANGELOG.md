@@ -9,6 +9,19 @@ they were written up.
 
 ## [Unreleased]
 
+### Added
+
+- `AUDIT_RETENTION_DAYS` sets how long the activity log (with IP addresses and browsers) is kept:
+  a whole number of days from 7 to 365, default 180, checked at start-up and by `pnpm check:env`.
+  The privacy page, Settings → Recent activity and the landing page show the configured value.
+
+### Changed
+
+- The privacy page names who runs the instance in its own section (`OPERATOR_NAME`,
+  `OPERATOR_CONTACT`) and lists how long everything is kept: account and vault data, Trash, shares
+  and shared vaults, the activity log, email links, sessions, short-lived confirmations and
+  challenges, rate-limit counters, hosting logs and backups, and what stays on your device.
+
 ## [0.5.0] - 2026-12-08
 
 ### Added

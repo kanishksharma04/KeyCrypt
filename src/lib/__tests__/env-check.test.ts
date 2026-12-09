@@ -5,6 +5,7 @@ import {
   checkEnv,
   formatEnvReport,
 } from "../env-check.mjs";
+import { parseAuditRetentionDays } from "../audit-retention";
 
 const SECRET_VALUES = {
   DATABASE_URL: "postgresql://user:s3cr3t-db-pass@db.example.com/keycrypt",
@@ -117,6 +118,22 @@ describe("checkEnv", () => {
 
     const shortCode = checkEnv({ ...SECRET_VALUES, SIGNUPS: "invite", SIGNUP_INVITE_CODE: "abc" });
     expect(shortCode.invalid).toEqual([expect.objectContaining({ name: "SIGNUP_INVITE_CODE" })]);
+  });
+
+  it("checks AUDIT_RETENTION_DAYS like src/lib/audit-retention.ts", () => {
+    for (const days of ["7", "180", "365"]) {
+      expect(checkEnv({ ...SECRET_VALUES, AUDIT_RETENTION_DAYS: days }).ok).toBe(true);
+      expect(parseAuditRetentionDays(days)).toBe(Number(days));
+    }
+    for (const days of ["6", "366", "30d", "1e2", " 30", "-30", "30.5", "0180"]) {
+      expect(checkEnv({ ...SECRET_VALUES, AUDIT_RETENTION_DAYS: days }).invalid).toEqual([
+        {
+          name: "AUDIT_RETENTION_DAYS",
+          reason: "must be a whole number of days from 7 to 365",
+        },
+      ]);
+      expect(parseAuditRetentionDays(days)).toBeNull();
+    }
   });
 });
 

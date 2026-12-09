@@ -137,7 +137,7 @@ and decryption happens in the browser.
   (vault list, command palette, health). Server-visible plain text: item `type`, `favorite`,
   `folderId`, `createdAt`/`updatedAt`, `deletedAt` (Trash: set when an item is trashed; trashed items are
   hidden everywhere but `/vault/trash` and purged after 30 days by the daily cron). `AuditLog` stores actions with timestamps, IP and user agent (always
-  via `logAudit()` in `src/lib/audit.ts`; entries older than 180 days are deleted by the daily
+  via `logAudit()` in `src/lib/audit.ts`; entries older than `AUDIT_RETENTION_DAYS` (default 180, 7–365, `src/lib/audit-retention.ts`) are deleted by the daily
   cron `GET /api/cron/prune-audit` (`CRON_SECRET`, `vercel.json`) and, without a scheduler, by
   `logAudit()` at most once a day per process),
   item type on create and export format; shown in Settings → Recent activity. Keep README's security table and

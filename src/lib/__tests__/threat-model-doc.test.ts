@@ -1,7 +1,7 @@
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import { describe, expect, it } from "vitest";
-import { AUDIT_RETENTION_DAYS } from "@/lib/audit";
+import { AUDIT_RETENTION_DEFAULT_DAYS } from "@/lib/audit-retention";
 import { CLIPBOARD_CLEAR_MS } from "@/lib/clipboard";
 import { HIDDEN_LOCK_MS, INACTIVITY_MS } from "@/lib/vault-lock";
 import { REAUTH_TTL_MS } from "@/lib/reauth";
@@ -37,7 +37,10 @@ describe("docs/threat-model.md matches the code", () => {
     ["salt length", `${SALT_LENGTH}-byte salt`],
     ["PBKDF2 iterations", `${fmt(PBKDF2_ITERATIONS)} iterations`],
     ["recovery key size", `${RECOVERY_KEY_BYTES * 8} random bits`],
-    ["audit retention", `kept for **${AUDIT_RETENTION_DAYS} days**`],
+    [
+      "audit retention",
+      `kept for **${AUDIT_RETENTION_DEFAULT_DAYS} days** by default (\`AUDIT_RETENTION_DAYS\``,
+    ],
     ["clipboard clear", `${CLIPBOARD_CLEAR_MS / 1000} seconds after a copy`],
     ["idle lock", `${INACTIVITY_MS / 60_000} minutes of inactivity`],
     ["hidden-tab lock", `${HIDDEN_LOCK_MS / 60_000} minutes in a hidden tab`],

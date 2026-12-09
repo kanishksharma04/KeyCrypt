@@ -403,7 +403,8 @@ folder names.
   type, when, the ciphertext and wrapped item key (useless without the recipient's private key),
   and the owner's signature;
 - an **audit log** of account events with timestamp, **IP address and browser (user agent)**,
-  item type on create and export format, kept for **180 days** (older entries are deleted by a
+  item type on create and export format, kept for **180 days** by default (`AUDIT_RETENTION_DAYS`,
+  7 to 365 days, set by the operator and shown on `/privacy`; older entries are deleted by a
   daily job, `GET /api/cron/prune-audit`, and, where no scheduler runs, by the server itself at most
   once a day);
 - session cookies, client IPs and emails (for rate limiting), and normal request logs;

@@ -1,10 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AUDIT_RETENTION_DAYS } from "@/lib/audit";
+import { auditRetentionDays } from "@/lib/audit-retention";
+import { SESSION_MAX_AGE_S } from "@/lib/auth.config";
+import { REAUTH_TTL_MS } from "@/lib/reauth";
+import { TOKEN_EXPIRY_MINUTES } from "@/lib/tokens";
+import { TRASH_RETENTION_DAYS } from "@/lib/trash-retention";
+import { CHALLENGE_TTL_MS } from "@/lib/webauthn";
 import { LegalPage, LegalSection, OperatorContactText } from "@/features/legal/legal-page";
 
 // Keep in step with docs/threat-model.md ("What the server sees"), README's
-// security table and the landing page's "What the server can see" note.
+// security table and the landing page's "What the server can see" note. Every
+// retention period comes from the constant or setting the code uses.
+
+/** "5 minutes", "1 hour", "24 hours", "7 days" (whole days only from 2 days up). */
+function duration(minutes: number): string {
+  const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  if (minutes > 60 * 24 && minutes % (60 * 24) === 0) return plural(minutes / (60 * 24), "day");
+  if (minutes % 60 === 0) return plural(minutes / 60, "hour");
+  return plural(minutes, "minute");
+}
 
 export const metadata: Metadata = {
   title: "Privacy policy",
@@ -12,21 +26,28 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPage() {
+  const auditDays = auditRetentionDays();
   return (
     <LegalPage
       label="Privacy"
       title="Privacy policy"
-      updated="7 December 2026"
+      updated="9 December 2026"
       intro={
         <p>
           KeyCrypt is a zero-knowledge password manager: your vault is encrypted and decrypted in
           your browser, and the server stores it only as ciphertext. This page lists everything the
-          server stores or sees, and what it never receives. This KeyCrypt instance is run by{" "}
-          <OperatorContactText />.
+          server stores or sees, what it never receives, and how long it keeps each thing.
         </p>
       }
     >
-      <LegalSection n="01" title="What the server never receives">
+      <LegalSection n="01" title="Who runs this instance">
+        <p>
+          This KeyCrypt instance is run by <OperatorContactText />, who is responsible for the data
+          it stores and is the person to contact about it.
+        </p>
+      </LegalSection>
+
+      <LegalSection n="02" title="What the server never receives">
         <ul>
           <li>
             Your <strong>master password</strong>. It never leaves your browser, not even hashed.
@@ -44,7 +65,7 @@ export default function PrivacyPage() {
         </ul>
       </LegalSection>
 
-      <LegalSection n="02" title="What the server stores">
+      <LegalSection n="03" title="What the server stores">
         <ul>
           <li>
             <strong>Your account:</strong> your email address and name, and an Argon2id hash of your
@@ -88,8 +109,8 @@ export default function PrivacyPage() {
             <strong>An activity log</strong> of account events (for example sign-ins, item changes,
             exports) with the time, your <strong>IP address</strong> and your{" "}
             <strong>browser</strong> (user agent), the item type when an item is created and the
-            format of an export. It is kept for <strong>{AUDIT_RETENTION_DAYS} days</strong> and you
-            can see it under Settings → Recent activity.
+            format of an export. It is kept for <strong>{auditDays} days</strong> and you can see it
+            under Settings → Recent activity.
           </li>
           <li>
             <strong>Rate-limit keys:</strong> IP addresses, email addresses and account ids are used
@@ -105,7 +126,55 @@ export default function PrivacyPage() {
         </ul>
       </LegalSection>
 
-      <LegalSection n="03" title="Breached-password check">
+      <LegalSection n="04" title="How long it's kept">
+        <ul>
+          <li>
+            <strong>Your account and your vault</strong> (email address, name, password hash,
+            two-factor and passkey records, sharing keys, encrypted items and folders and their
+            metadata): until you delete them or delete your account.
+          </li>
+          <li>
+            <strong>Items in Trash:</strong> deleted permanently{" "}
+            <strong>{TRASH_RETENTION_DAYS} days</strong> after you move them there, or straight away
+            if you choose &ldquo;Delete forever&rdquo;.
+          </li>
+          <li>
+            <strong>Shared items and shared vaults:</strong> until the sender revokes the share or
+            the recipient removes it, until a vault&apos;s owner removes a member or deletes the
+            vault, or until either account is deleted.
+          </li>
+          <li>
+            <strong>The activity log</strong> (with IP addresses and browsers):{" "}
+            <strong>{auditDays} days</strong>, then deleted by a daily clean-up.
+          </li>
+          <li>
+            <strong>Email links:</strong> address-verification links work for{" "}
+            {duration(TOKEN_EXPIRY_MINUTES.verify)}, password-reset and email-change links for{" "}
+            {duration(TOKEN_EXPIRY_MINUTES.reset)}. Each is deleted when it is used, when a new one
+            is sent, or with your account.
+          </li>
+          <li>
+            <strong>Sign-in sessions:</strong> at most {duration(SESSION_MAX_AGE_S / 60)}, and ended
+            sooner when you sign out or sign out of all devices.
+          </li>
+          <li>
+            <strong>Short-lived records:</strong> a confirmation of your account password lasts{" "}
+            {duration(REAUTH_TTL_MS / 60_000)}; a passkey sign-in challenge{" "}
+            {duration(CHALLENGE_TTL_MS / 60_000)}; rate-limit counters at most an hour.
+          </li>
+          <li>
+            <strong>Hosting logs and backups:</strong> request logs are kept by the hosting
+            infrastructure for its own retention period, and database backups until the operator
+            replaces them; your vault stays encrypted in both.
+          </li>
+          <li>
+            <strong>On your device:</strong> the encrypted offline copy until you sign out there,
+            and the browser extension&apos;s unlocked key only in memory, until it locks.
+          </li>
+        </ul>
+      </LegalSection>
+
+      <LegalSection n="05" title="Breached-password check">
         <p>
           The &ldquo;Check for breached passwords&rdquo; button in vault health is{" "}
           <strong>opt-in</strong>. When you use it, your browser asks{" "}
@@ -122,7 +191,7 @@ export default function PrivacyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection n="04" title="No analytics, no ads">
+      <LegalSection n="06" title="No analytics, no ads">
         <p>
           If you use KeyCrypt as an installed app, your browser keeps an <strong>encrypted</strong>{" "}
           copy of your vault on your device so it can be read offline; it holds no keys or decrypted
@@ -137,7 +206,7 @@ export default function PrivacyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection n="05" title="Browser extension">
+      <LegalSection n="07" title="Browser extension">
         <p>
           The KeyCrypt browser extension (Chrome, Edge and Firefox) follows the same rules. It
           unlocks your vault <strong>on your device</strong>: your master password, vault key and
@@ -152,7 +221,7 @@ export default function PrivacyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection n="06" title="Exporting and deleting your data">
+      <LegalSection n="08" title="Exporting and deleting your data">
         <p>
           You can export your vault at any time from Settings → Export, as an encrypted file or a
           plain CSV. You can <strong>delete your account</strong> from Settings: this immediately
@@ -163,7 +232,7 @@ export default function PrivacyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection n="07" title="Contact and changes">
+      <LegalSection n="09" title="Contact and changes">
         <p>
           Questions about your data go to <OperatorContactText />. Security issues can be reported
           as described in the{" "}

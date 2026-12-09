@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { getClientIp } from "@/lib/client-ip";
+import { auditRetentionDays } from "@/lib/audit-retention";
 
 // Account activity log (Settings → Recent activity).
 //
@@ -9,15 +10,14 @@ import { getClientIp } from "@/lib/client-ip";
 // IP (trusted proxy headers, src/lib/client-ip.ts) and the browser's
 // user-agent, never secret content.
 //
-// Retention: entries older than AUDIT_RETENTION_DAYS are deleted by
-// pruneAuditLog(), and items in Trash longer than TRASH_RETENTION_DAYS by
+// Retention: entries older than auditRetentionDays() (AUDIT_RETENTION_DAYS,
+// default 180, src/lib/audit-retention.ts) are deleted by pruneAuditLog(), and items in Trash longer than TRASH_RETENTION_DAYS by
 // purgeExpiredTrash() (src/lib/trash.ts), for every user at once:
 //   - daily by GET /api/cron/prune-audit (Vercel Cron, vercel.json), and
 //   - as a fallback for installs without a scheduler (self-hosting), at most once
 //     per 24 hours per server process, from logAudit().
 // Logging an event no longer deletes anything by itself.
 
-export const AUDIT_RETENTION_DAYS = 180;
 const MAX_USER_AGENT_LENGTH = 512;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** How often logAudit() may prune, per server process. */
@@ -25,10 +25,10 @@ export const OPPORTUNISTIC_PRUNE_INTERVAL_MS = DAY_MS;
 
 /** Entries created before this are past retention. */
 export function auditRetentionCutoff(now: Date = new Date()): Date {
-  return new Date(now.getTime() - AUDIT_RETENTION_DAYS * DAY_MS);
+  return new Date(now.getTime() - auditRetentionDays() * DAY_MS);
 }
 
-/** Deletes every user's entries older than AUDIT_RETENTION_DAYS. Returns how many. */
+/** Deletes every user's entries past the retention period. Returns how many. */
 export async function pruneAuditLog(now: Date = new Date()): Promise<number> {
   const { count } = await db.auditLog.deleteMany({
     where: { createdAt: { lt: auditRetentionCutoff(now) } },

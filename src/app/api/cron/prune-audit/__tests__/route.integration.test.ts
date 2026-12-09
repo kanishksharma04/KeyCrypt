@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
-import { AUDIT_RETENTION_DAYS } from "@/lib/audit";
+import { AUDIT_RETENTION_DEFAULT_DAYS as AUDIT_RETENTION_DAYS } from "@/lib/audit-retention";
 import { GET } from "@/app/api/cron/prune-audit/route";
 import { createTestUser } from "@/test/integration/helpers";
 
@@ -62,6 +62,29 @@ describe("GET /api/cron/prune-audit", () => {
     // Running it again finds nothing more to delete.
     const again = (await (await GET(request(`Bearer ${SECRET}`))).json()) as { deleted: number };
     expect(again.deleted).toBe(0);
+  });
+
+  it("uses AUDIT_RETENTION_DAYS when the operator sets it", async () => {
+    vi.stubEnv("AUDIT_RETENTION_DAYS", "30");
+    const user = await createTestUser();
+    await db.auditLog.createMany({
+      data: [
+        { userId: user.id, action: "auth.signin", createdAt: new Date(Date.now() - 31 * DAY) },
+        { userId: user.id, action: "vault.export", createdAt: new Date(Date.now() - 29 * DAY) },
+      ],
+    });
+
+    const body = (await (await GET(request(`Bearer ${SECRET}`))).json()) as {
+      deleted: number;
+      before: string;
+    };
+    expect(body.deleted).toBe(1);
+    expect(Math.abs(new Date(body.before).getTime() - (Date.now() - 30 * DAY))).toBeLessThan(
+      60_000
+    );
+    expect(
+      (await db.auditLog.findMany({ where: { userId: user.id } })).map((e) => e.action)
+    ).toEqual(["vault.export"]);
   });
 
   it.each([

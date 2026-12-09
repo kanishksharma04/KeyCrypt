@@ -1,4 +1,5 @@
 import { PadlockIcon } from "@/components/shared/design-icons";
+import { auditRetentionDays } from "@/lib/audit-retention";
 import { cn } from "@/lib/utils";
 import { SERVER_NEVER_SEES, SERVER_SEES } from "./content";
 import { SectionLabel } from "./primitives";
@@ -46,10 +47,10 @@ export function ServerSeesSection() {
         </div>
         <p className="text-faint mt-6 max-w-2xl text-[12.5px] leading-relaxed">
           <span className="text-brand-deep">*</span> Also stored: your name, and an activity log of
-          account events with the IP address and browser for each, kept for 180 days. From the
-          ciphertext the server can tell how many items you have and roughly how large each one is.
-          The optional breached-password check talks to Have I Been Pwned from your browser and
-          sends only the first 5 characters of each password&apos;s SHA-1 hash.
+          account events with the IP address and browser for each, kept for {auditRetentionDays()}{" "}
+          days. From the ciphertext the server can tell how many items you have and roughly how
+          large each one is. The optional breached-password check talks to Have I Been Pwned from
+          your browser and sends only the first 5 characters of each password&apos;s SHA-1 hash.
         </p>
       </div>
     </section>

@@ -73,7 +73,7 @@ What it doesn't do:
 ## 3. Check Recent activity
 
 **Settings → Recent activity** lists your last 50 security events with the time, IP address and
-browser. Entries are kept for 180 days. Look for events you didn't do, especially:
+browser. Entries are kept for 180 days, or what the operator set in `AUDIT_RETENTION_DAYS`. Look for events you didn't do, especially:
 
 - **Signed in**, **Signed in with a passkey**, **Signed in with a backup code**
 - **Confirmed account password** and **Wrong account password entered**

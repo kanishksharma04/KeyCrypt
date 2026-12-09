@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
-import { AUDIT_RETENTION_DAYS, logAudit, OPPORTUNISTIC_PRUNE_INTERVAL_MS } from "@/lib/audit";
+import { logAudit, OPPORTUNISTIC_PRUNE_INTERVAL_MS } from "@/lib/audit";
+import { AUDIT_RETENTION_DEFAULT_DAYS as AUDIT_RETENTION_DAYS } from "@/lib/audit-retention";
 import { getRecentActivityAction } from "@/server/activity-actions";
 import { createTestUser, setTestRequestHeaders, signInAs } from "@/test/integration/helpers";
 

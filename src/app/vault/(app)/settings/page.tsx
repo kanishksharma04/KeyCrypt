@@ -22,6 +22,7 @@ import { isAdminAction } from "@/server/admin-actions";
 import Link from "next/link";
 import { FEEDBACK_URL } from "@/lib/project-links";
 import { ChangeEmailForm } from "@/features/vault/change-email-form";
+import { auditRetentionDays } from "@/lib/audit-retention";
 
 export default async function SettingsPage() {
   const session = await auth();
@@ -191,7 +192,7 @@ export default async function SettingsPage() {
         </h2>
         <p className="text-muted-foreground mb-4 text-sm">
           The last 50 security events on your account, with the IP address and browser they came
-          from. Entries are kept for 180 days.
+          from. Entries are kept for {auditRetentionDays()} days.
         </p>
         <div className="bg-card rounded-xl border px-4 py-2 shadow-xs">
           <RecentActivity entries={"error" in activity ? [] : activity} />

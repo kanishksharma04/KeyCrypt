@@ -199,6 +199,7 @@ All settings go in `.env`. After changing one, run `docker compose up -d --wait`
 | `OPERATOR_CONTACT`                                               | no             | How to reach you (email or `https://` URL), shown on `/privacy` and `/terms`.                                                                                                                                                                           |
 | `OPERATOR_NAME`                                                  | no             | Your name or organisation, shown before the contact.                                                                                                                                                                                                    |
 | `CRON_SECRET`                                                    | no             | Authorises `/api/cron/prune-audit` from your scheduler (section 5). At least 16 characters.                                                                                                                                                             |
+| `AUDIT_RETENTION_DAYS`                                           | no             | How many days the activity log (with IP addresses and browsers) is kept, 7 to 365. Default 180. Shown on `/privacy`.                                                                                                                                    |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`             | no             | A shared rate-limit store. Limits are shared across instances only with it. Not needed for one app container (limits are kept in memory and reset on restart). Required if you run more than one app container, and on serverless hosts such as Vercel. |
 | `DEMO_MODE`                                                      | no             | `1` on a public demo: every page says not to store real passwords.                                                                                                                                                                                      |
 | `SKIP_MIGRATIONS`                                                | no             | `1` skips the automatic database migration at start-up (section 8).                                                                                                                                                                                     |
@@ -263,7 +264,7 @@ Upstash variables to share the limits.
 
 ## 5. Scheduled jobs
 
-KeyCrypt deletes activity-log entries older than 180 days and purges items that have been in the
+KeyCrypt deletes activity-log entries older than 180 days (or `AUDIT_RETENTION_DAYS`) and purges items that have been in the
 Trash for 30 days. Without a scheduler it does this itself, at most once a day, when someone does
 something that is logged. To run it on a fixed schedule, set `CRON_SECRET` in `.env`, restart
 (`docker compose up -d --wait`) and add a cron job on the host (`crontab -e`):

@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { adminEmailsProblem } from "@/lib/admin";
+import {
+  AUDIT_RETENTION_MAX_DAYS,
+  AUDIT_RETENTION_MIN_DAYS,
+  parseAuditRetentionDays,
+} from "@/lib/audit-retention";
 
 // Validate required server-side environment variables at startup.
 // Import this module in the root layout so errors surface immediately,
@@ -21,6 +26,13 @@ const schema = z
     // (openssl rand -base64 32). Encrypts users' TOTP secrets at rest.
     // A public demo instance: shows a "don't store real passwords" banner (src/lib/demo.ts).
     DEMO_MODE: z.enum(["0", "1", "true", "false"]).optional(),
+    // Days the activity log is kept (src/lib/audit-retention.ts). Default 180.
+    AUDIT_RETENTION_DAYS: z
+      .string()
+      .refine((v) => parseAuditRetentionDays(v) !== null, {
+        message: `AUDIT_RETENTION_DAYS must be a whole number of days from ${AUDIT_RETENTION_MIN_DAYS} to ${AUDIT_RETENTION_MAX_DAYS}`,
+      })
+      .optional(),
     // Who may sign up (src/lib/signups.ts). Default "open".
     SIGNUPS: z.enum(["open", "invite", "closed"]).optional(),
     // Operators who may open /admin (src/lib/admin.ts): comma-separated emails.

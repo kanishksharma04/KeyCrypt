@@ -617,7 +617,7 @@ export async function confirmRecoveryKitSavedAction(): Promise<{ error?: string 
 export interface VaultReminders {
   /** "missing": no recovery key; "unconfirmed": one exists but saving it wasn't confirmed. */
   recoveryKit: "ok" | "missing" | "unconfirmed";
-  /** ISO time of the last encrypted export, from the activity log (kept 180 days), or null. */
+  /** ISO time of the last encrypted export, from the activity log (kept auditRetentionDays() days), or null. */
   lastEncryptedExportAt: string | null;
 }
 

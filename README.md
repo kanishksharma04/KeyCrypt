@@ -32,7 +32,7 @@ The full [threat model](docs/threat-model.md) covers assets, attackers, trust bo
 | Salt, wrapped vault key (master password + recovery key + optional passkeys), verifier; when the recovery key was created and confirmed saved; the encrypted vault manifest and its counter                                                       | Item names and contents (usernames, passwords, URLs, notes, keys) |
 | Argon2id hash of the account password; two-factor secret (encrypted with a server key) and backup-code hashes; passkey public keys                                                                                                                | Recovery key                                                      |
 | **Plain-text metadata:** item types (including whether an item is an SSH key, card or identity), favourite flags, created/updated times, when an item was moved to Trash (`deletedAt`), which folder each item is in (folder names are encrypted) |                                                                   |
-| **Audit log:** account events with timestamps, IP address and browser, item type on create, export format; kept 180 days                                                                                                                          |                                                                   |
+| **Audit log:** account events with timestamps, IP address and browser, item type on create, export format; kept 180 days by default (`AUDIT_RETENTION_DAYS`, 7–365)                                                                               |                                                                   |
 | **Sharing (optional):** your sharing and signing public keys and private keys (encrypted with the vault key); who shared which item with whom and when, as ciphertext under a per-share key, signed by the owner                                  | Shared items' names and contents                                  |
 | **Shared vaults (optional):** each vault's name and items as ciphertext under the vault's own key; each member's copy of that key, sealed for them and signed by the owner; who is in which vault, with which role                                | Shared vault names and items                                      |
 
@@ -398,6 +398,7 @@ the server.
 | `ADMIN_EMAILS`                                                   | no            | Comma-separated account emails that may open `/admin` (accounts, disabling accounts, configuration health), after confirming their password. Empty = nobody                           |
 | `OPERATOR_CONTACT`                                               | no            | Who runs this instance (email or `https://` URL), shown on `/privacy` and `/terms`. Without it they show a neutral placeholder                                                        |
 | `CRON_SECRET`                                                    | no            | Only if you call `/api/cron/prune-audit` from your own scheduler (`Authorization: Bearer <CRON_SECRET>`). Without it the app prunes the activity log itself, at most once a day       |
+| `AUDIT_RETENTION_DAYS`                                           | no            | Days the activity log (IP addresses, browsers) is kept: a whole number from 7 to 365. Default 180; shown on `/privacy`                                                                |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`             | no            | Shared rate-limit store. Not needed for a single container                                                                                                                            |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | no            | Email verification and password reset. Without SMTP, new accounts are verified automatically and "Forgot password?" is hidden                                                         |
 
@@ -413,8 +414,9 @@ Things to know:
   for **one** app container (limits reset when it restarts, and a warning is logged once);
   run more than one instance only with Upstash. Limits are shared across instances only with
   Upstash Redis.
-- **Activity-log retention**: without a scheduler, the server deletes entries older than 180 days
-  itself, at most once a day, when an event is logged. To prune on a fixed schedule instead, set
+- **Activity-log retention**: entries are kept 180 days unless `AUDIT_RETENTION_DAYS` says
+  otherwise (7 to 365; `/privacy` shows the value). Without a scheduler, the server deletes older
+  entries itself, at most once a day, when an event is logged. To prune on a fixed schedule instead, set
   `CRON_SECRET` and call `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/prune-audit`
   from cron.
 - **Backups**: the database lives in the `pgdata` volume. `scripts/backup.sh` writes a gzipped,
@@ -509,7 +511,7 @@ IP. Point an uptime monitor at it; the release workflow's smoke test uses it too
    The build log also lists missing production settings by name (`pnpm check:env`).
 
 4. **Activity-log retention.** `vercel.json` schedules `GET /api/cron/prune-audit` daily at
-   03:17 UTC; it deletes activity-log entries older than 180 days for every user. Set
+   03:17 UTC; it deletes activity-log entries older than `AUDIT_RETENTION_DAYS` (default 180) days for every user. Set
    `CRON_SECRET` (Production) so Vercel Cron can call it; without it the route answers 401 and the
    app falls back to pruning on its own at most once a day per instance.
 

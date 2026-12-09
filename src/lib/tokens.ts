@@ -1,7 +1,8 @@
 import { randomBytes } from "crypto";
 import { db } from "@/lib/db";
 
-const TOKEN_EXPIRY_MINUTES = {
+/** How long each emailed link works (also stated on /privacy). */
+export const TOKEN_EXPIRY_MINUTES = {
   verify: 60 * 24, // 24 hours
   reset: 60, // 1 hour
   // identifier "change-email:<userId>:<newEmail>" (src/server/account-actions.ts)

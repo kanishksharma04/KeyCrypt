@@ -5,7 +5,7 @@ import { purgeExpiredTrash } from "@/lib/trash";
 import { db } from "@/lib/db";
 
 // Daily job (vercel.json, 03:17 UTC): deletes every user's activity-log entries
-// older than AUDIT_RETENTION_DAYS, and items in Trash for longer than
+// past the retention period (AUDIT_RETENTION_DAYS, default 180), and items in Trash for longer than
 // TRASH_RETENTION_DAYS (src/lib/trash.ts). Needs `Authorization: Bearer <CRON_SECRET>`,
 // which Vercel Cron sends once CRON_SECRET is set. Self-hosted installs can call
 // it from their own scheduler; without one, logAudit() prunes at most daily.

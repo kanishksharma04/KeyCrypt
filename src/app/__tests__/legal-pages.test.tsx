@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AUDIT_RETENTION_DAYS } from "@/lib/audit";
+import { AUDIT_RETENTION_DEFAULT_DAYS } from "@/lib/audit-retention";
+import { TRASH_RETENTION_DAYS } from "@/lib/trash-retention";
 import PrivacyPage from "../privacy/page";
 import TermsPage from "../terms/page";
 
@@ -54,8 +55,28 @@ describe("/privacy agrees with docs/threat-model.md", () => {
   });
 
   it("states the same activity-log retention as the code and the threat model", () => {
-    expect(page).toContain(`kept for ${AUDIT_RETENTION_DAYS} days`);
-    expect(threatModel).toContain(`kept for **${AUDIT_RETENTION_DAYS} days**`);
+    expect(page).toContain(`kept for ${AUDIT_RETENTION_DEFAULT_DAYS} days`);
+    expect(threatModel).toContain(
+      `kept for **${AUDIT_RETENTION_DEFAULT_DAYS} days** by default (\`AUDIT_RETENTION_DAYS\``
+    );
+  });
+
+  it("states every retention period", () => {
+    for (const s of [
+      "How long it's kept",
+      "until you delete them or delete your account",
+      `Items in Trash: deleted permanently ${TRASH_RETENTION_DAYS} days after`,
+      "address-verification links work for 24 hours",
+      "password-reset and email-change links for 1 hour",
+      "Sign-in sessions: at most 7 days",
+      "a confirmation of your account password lasts 5 minutes",
+      "a passkey sign-in challenge 5 minutes",
+      "rate-limit counters at most an hour",
+      "Hosting logs and backups",
+      `The activity log (with IP addresses and browsers): ${AUDIT_RETENTION_DEFAULT_DAYS} days`,
+    ]) {
+      expect(page).toContain(s);
+    }
   });
 
   it("covers the opt-in HIBP check, no analytics or ads, and account deletion", () => {
@@ -65,6 +86,24 @@ describe("/privacy agrees with docs/threat-model.md", () => {
     expect(page).toContain("no analytics, no advertising");
     expect(page).toContain("delete your account");
     expect(page).toContain("can't be undone");
+  });
+});
+
+describe("/privacy follows the instance's settings", () => {
+  it("shows AUDIT_RETENTION_DAYS wherever it states the activity-log retention", () => {
+    vi.stubEnv("AUDIT_RETENTION_DAYS", "30");
+    const page = text(<PrivacyPage />);
+    expect(page).toContain("kept for 30 days");
+    expect(page).toContain("The activity log (with IP addresses and browsers): 30 days");
+    expect(page).not.toContain(`${AUDIT_RETENTION_DEFAULT_DAYS} days`);
+  });
+
+  it("names the operator and their contact in its own section", () => {
+    vi.stubEnv("OPERATOR_NAME", "Jane Doe");
+    vi.stubEnv("OPERATOR_CONTACT", "privacy@example.com");
+    expect(text(<PrivacyPage />)).toContain(
+      "Who runs this instance This KeyCrypt instance is run by Jane Doe ( privacy@example.com ) , who is responsible for the data it stores"
+    );
   });
 });
 
