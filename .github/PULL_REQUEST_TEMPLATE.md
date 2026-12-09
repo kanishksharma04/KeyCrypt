@@ -1,6 +1,6 @@
 ## What and why
 
-<!-- What this changes and the problem it solves. Link the issue or discussion if there is one. -->
+<!-- What this changes and the problem it solves. Link the issue ("Closes #123") or discussion. -->
 
 ## How it was tested
 
@@ -9,11 +9,14 @@
 - [ ] `pnpm typecheck`, `pnpm lint` and `pnpm test` pass
 - [ ] `pnpm test:integration` passes (if server code, schemas or migrations changed)
 - [ ] `pnpm test:e2e` passes (if a user flow changed)
+- [ ] `pnpm test:extension` passes (if the extension changed)
 
 ## Security checklist
 
 - [ ] Cryptography stays in `src/lib/crypto` and is imported only via `@/lib/crypto`
 - [ ] `pnpm check:budget` passes (the crypto core stays within its size budget)
+- [ ] Changes to `src/lib/crypto` are bug or security fixes only (crypto feature freeze until the
+      audit report, see CONTRIBUTING.md)
 - [ ] This change widens what an auditor must review, and an ADR is included (leave unticked if it
       doesn't widen it)
 - [ ] The server still never receives the master password, the vault key or decrypted data

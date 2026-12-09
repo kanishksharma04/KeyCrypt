@@ -1,8 +1,9 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/kanishksharma04/KeyCrypt/security/advisories/new
-    about: Please report security issues privately (see SECURITY.md), never in a public issue.
+    url: https://github.com/kanishksharma04/KeyCrypt/blob/main/SECURITY.md
+    about: >-
+      Never in a public issue. SECURITY.md explains how to report privately and what happens next.
   - name: Ask a question or share feedback
     url: https://github.com/kanishksharma04/KeyCrypt/discussions
     about: Questions, ideas, and how you use KeyCrypt.

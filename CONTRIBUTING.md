@@ -5,7 +5,11 @@ in most projects; they are listed under [Security rules](#security-rules).
 
 - **Questions and ideas**: [Discussions](https://github.com/kanishksharma04/KeyCrypt/discussions).
 - **Bugs and feature requests**: [issues](https://github.com/kanishksharma04/KeyCrypt/issues/new/choose).
-- **Security vulnerabilities**: never in public. Follow [SECURITY.md](SECURITY.md).
+- **Security vulnerabilities**: never in a public issue, pull request or discussion. Follow
+  [SECURITY.md](SECURITY.md) (see [Reporting security issues](#reporting-security-issues)).
+- **First contribution?** Look for issues labelled
+  [good first issue](https://github.com/kanishksharma04/KeyCrypt/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+  None of them touch the cryptography; each lists the files involved and what "done" means.
 
 ## Setup
 
@@ -34,7 +38,10 @@ Emails are printed to the console in development, so sign-up works without SMTP.
 | `pnpm check:budget`     | The crypto core's size budget (see [Crypto size budget](#crypto-size-budget))                               |
 
 `typecheck`, `lint` and `test` must pass before every commit. Run `test:integration` when you change
-server code, schemas or migrations, and `test:e2e` when you change a user flow. Tests live next to
+server code, schemas or migrations, `test:e2e` when you change a user flow, and `test:extension`
+when you change `extension/`. For integration and e2e tests, point `DATABASE_URL_TEST` at a
+throwaway database, for example `postgresql://$USER@localhost:5432/keycrypt_test`; its tables are
+emptied before each test. Tests live next to
 the code in `__tests__` folders; database-backed ones are `*.integration.test.ts`.
 
 ## Commits and pull requests
@@ -77,6 +84,17 @@ note in the same pull request. Changes to `src/lib/crypto` should also update th
 [review pack](docs/security-review.md) and, for new constructions, the test vectors
 (`node scripts/generate-test-vectors.mjs`).
 
+## Crypto feature freeze
+
+From 7 December 2026 until the independent audit report is published, `src/lib/crypto` takes
+**bug and security fixes only**: no new algorithms, key types, KDFs, payload formats, AAD labels or
+modules, and the size budget below can't be raised
+([ADR 0002 addendum](docs/adr/0002-product-direction.md#addendum-2026-12-07-crypto-feature-freeze-until-the-audit)).
+Tests, comments and dependency updates that don't change behaviour are fine. Features outside
+`src/lib/crypto` that only use its existing public API can still go in.
+
+If you have an idea that needs new cryptography, open a Discussion; it waits for the audit.
+
 ## Crypto size budget
 
 The code in `src/lib/crypto` is what an auditor has to read line by line, so it has a size budget.
@@ -90,6 +108,13 @@ set are in [docs/security-review.md](docs/security-review.md#size-budget).
   in the pull request template.
 - To raise the budget, change `CRYPTO_BUDGET` in `scripts/lib/crypto-budget.mjs` and the number in
   the review pack in the same pull request as that ADR.
+
+## Reporting security issues
+
+Don't open a public issue, pull request or discussion for anything that could be a vulnerability,
+even if you're unsure. [SECURITY.md](SECURITY.md) says how to report it privately (GitHub's private
+vulnerability reporting), what's in scope and how quickly you'll hear back. The issue chooser links
+there too. Never paste passwords, recovery keys, vault exports or other secrets into an issue.
 
 ## Licence
 

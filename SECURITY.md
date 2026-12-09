@@ -29,7 +29,7 @@ the next release.
 | Version                                 | Supported |
 | --------------------------------------- | --------- |
 | `main` (latest)                         | ✅        |
-| Latest release (currently 0.3.x)        | ✅        |
+| Latest release (currently 0.5.x)        | ✅        |
 | Older releases, older commits and forks | ❌        |
 
 Self-hosters should update to the latest release, or the latest `main`, when a fix is announced.

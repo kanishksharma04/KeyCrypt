@@ -23,7 +23,7 @@ body:
     attributes:
       label: KeyCrypt version
       description: From https://<your instance>/.well-known/keycrypt-build.json, or the Docker image tag.
-      placeholder: "0.3.0"
+      placeholder: "0.5.0"
     validations:
       required: true
   - type: dropdown
