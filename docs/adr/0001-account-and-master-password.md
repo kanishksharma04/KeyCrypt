@@ -1,6 +1,6 @@
 # ADR 0001: How the account password and the master password relate
 
-- **Status:** Accepted
+- **Status:** Accepted. Being revisited in [ADR 0006](0006-one-password-or-two.md) (Proposed)
 - **Date:** 2026-11-12
 - **Scope:** sign-in (`src/lib/authorize-credentials.ts`, `src/lib/password.ts`) and vault key
   derivation (`src/lib/crypto/kdf.ts`, `src/lib/crypto/key-wrapping.ts`)
