@@ -9,6 +9,8 @@ they were written up.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-10
+
 ### Added
 
 - A blog at `/blog`, linked from the landing page's footer. Posts are the Markdown files in
@@ -30,6 +32,11 @@ they were written up.
   `OPERATOR_CONTACT`) and lists how long everything is kept: account and vault data, Trash, shares
   and shared vaults, the activity log, email links, sessions, short-lived confirmations and
   challenges, rate-limit counters, hosting logs and backups, and what stays on your device.
+- The contributing guide covers the crypto feature freeze, the test database and extension tests,
+  and how to report security issues; the issue chooser sends security reports to `SECURITY.md`,
+  and the pull request template asks about the freeze and the extension suite. `SECURITY.md` names
+  0.5.x as the supported release.
+- TypeScript 6.0 (from 5.9), for the app and the extension.
 
 ## [0.5.0] - 2026-12-08
 
@@ -434,7 +441,8 @@ workflow stopped before deploying, so production never ran 0.4.0; 0.4.1 has the 
   props from the server layout
 - Strength meter bars rendering on empty master password field
 
-[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.5...v0.5.0
 [0.4.5]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.3...v0.4.4

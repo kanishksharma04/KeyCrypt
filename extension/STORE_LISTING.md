@@ -1,7 +1,7 @@
 # Store listing: KeyCrypt extension
 
 Text and answers for the Chrome Web Store, Microsoft Edge Add-ons and addons.mozilla.org (AMO).
-The extension's version follows the app's (`extension/package.json`, now 0.5.0).
+The extension's version follows the app's (`extension/package.json`, now 0.5.1).
 
 Build the store packages for the public instance:
 
