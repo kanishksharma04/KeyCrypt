@@ -211,7 +211,9 @@ Environment variables: see `.env.example` (`DATABASE_URL`, `AUTH_SECRET`,
 - Auth.js is a beta and stays **pinned to exact versions** (`next-auth` 5.0.0-beta.32,
   `@auth/prisma-adapter` 2.11.3, both on `@auth/core` 0.41.3) — no `^`/`~` ranges. beta.32
   fixes GHSA-8fpg-xm3f-6cx3, GHSA-7rqj-j65f-68wh, GHSA-xmf8-cvqr-rfgj and GHSA-x445-f3h2-j279;
-  don't go back below it. Upgrade only after checking the
+  don't go back below it. Auth.js v5 is in security-only maintenance (now run by the Better Auth
+  team); the exit plan and its triggers are in [ADR 0007](docs/adr/0007-exit-from-the-authjs-beta.md).
+  Upgrade only after checking the
   sign-in flow by hand: sign up, verify email, sign in (correct password, wrong password,
   unverified email), sign out, then unlock the vault.
 - Things an upgrade can break:
