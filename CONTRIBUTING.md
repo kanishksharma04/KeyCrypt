@@ -7,6 +7,9 @@ in most projects; they are listed under [Security rules](#security-rules).
 - **Bugs and feature requests**: [issues](https://github.com/kanishksharma04/KeyCrypt/issues/new/choose).
 - **Security vulnerabilities**: never in a public issue, pull request or discussion. Follow
   [SECURITY.md](SECURITY.md) (see [Reporting security issues](#reporting-security-issues)).
+- **How decisions are made**: [GOVERNANCE.md](GOVERNANCE.md) (reviews, ADRs, disagreements).
+  Who maintains KeyCrypt, how to become a maintainer and what release access involves:
+  [MAINTAINERS.md](MAINTAINERS.md).
 - **First contribution?** Look for issues labelled
   [good first issue](https://github.com/kanishksharma04/KeyCrypt/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
   None of them touch the cryptography; each lists the files involved and what "done" means.

@@ -614,7 +614,9 @@ Release notes live in [CHANGELOG.md](CHANGELOG.md). Pushing a `v*.*.*` tag that 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, tests and the security rules every change
-follows, [MAINTAINERS.md](MAINTAINERS.md) for who maintains KeyCrypt and how to join,
+follows, [GOVERNANCE.md](GOVERNANCE.md) for how decisions are made (pull requests, reviews and
+ADRs), [MAINTAINERS.md](MAINTAINERS.md) for who maintains KeyCrypt, how to join and what release
+access involves,
 [docs/triage.md](docs/triage.md) for labels and response targets, and
 [docs/release-process.md](docs/release-process.md) for cutting a release.
 
