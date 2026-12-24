@@ -5,7 +5,9 @@ import { db } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { hashPassword } from "@/lib/password";
 import { generateToken, consumeToken } from "@/lib/tokens";
-import { sendVerificationEmail, sendPasswordResetEmail } from "@/lib/email";
+import { emailDeliveryAvailable, sendVerificationEmail, sendPasswordResetEmail } from "@/lib/email";
+import { mailErrorCode } from "@/lib/mail-error";
+import { PASSWORD_RESET_UNAVAILABLE } from "@/lib/action-errors";
 import { rateLimiters } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/client-ip";
 import { byEmail } from "@/lib/user-email";
@@ -124,6 +126,9 @@ export async function forgotPasswordAction(data: ForgotPasswordInput): Promise<A
   const parsed = forgotPasswordSchema.safeParse(data);
   if (!parsed.success) return { error: "Invalid email address" };
 
+  // Same answer for every address, so it reveals nothing about which accounts exist.
+  if (!emailDeliveryAvailable()) return { error: PASSWORD_RESET_UNAVAILABLE };
+
   if (await rateLimiters.passwordReset(parsed.data.email)) {
     return { error: "Too many requests. Try again in an hour." };
   }
@@ -137,7 +142,14 @@ export async function forgotPasswordAction(data: ForgotPasswordInput): Promise<A
   // Only send reset email for credential-based accounts (not OAuth-only)
   if (user?.passwordHash) {
     const token = await generateToken("reset", user.email);
-    await sendPasswordResetEmail(user.email, token);
+    try {
+      await sendPasswordResetEmail(user.email, token);
+    } catch (error) {
+      // Still "success": an error here would tell the caller that the account exists.
+      // The log gets the error code only, never the address or the SMTP reply.
+      const code = mailErrorCode(error);
+      console.error(`[auth] Password reset email failed${code ? ` (${code})` : ""}.`);
+    }
   }
 
   return { success: true };

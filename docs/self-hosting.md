@@ -183,39 +183,83 @@ Use your own network, entrypoint and certificate resolver names. `!reset` needs 
 
 All settings go in `.env`. After changing one, run `docker compose up -d --wait` to apply it.
 
-| Variable                                                         | Needed         | What it does                                                                                                                                                              |
-| ---------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AUTH_SECRET`                                                    | yes            | Signs sessions and re-authentication cookies. `openssl rand -base64 32`. Changing it signs everyone out.                                                                  |
-| `POSTGRES_PASSWORD`                                              | yes            | Password of the bundled PostgreSQL; the app's `DATABASE_URL` is built from it. Set it before the first start (the database keeps the first one).                          |
-| `APP_URL`                                                        | behind a proxy | The public `https://` address. Used for passkeys (they only work on this exact host) and email links. Default `http://localhost:3000`.                                    |
-| `APP_PORT`                                                       | no             | Where the app listens on the host. Default `3000` (all interfaces); use `127.0.0.1:3000` behind a proxy.                                                                  |
-| `KEYCRYPT_IMAGE`                                                 | no             | The image to run. Default `ghcr.io/kanishksharma04/keycrypt:latest`; pin a version.                                                                                       |
-| `TRUSTED_IP_HEADER`                                              | behind a proxy | The one header your proxy overwrites with the client IP, e.g. `x-real-ip` (section 3).                                                                                    |
-| `SIGNUPS`                                                        | no             | `open` (default): anyone can sign up. `invite`: only with `SIGNUP_INVITE_CODE`. `closed`: nobody new; existing accounts keep working. Any other value counts as `closed`. |
-| `SIGNUP_INVITE_CODE`                                             | with `invite`  | The code people enter to sign up, at least 12 characters (`openssl rand -base64 15`). Change it to stop old invitations working.                                          |
-| `ADMIN_EMAILS`                                                   | no             | Your own account's email (comma-separate several): lets it open `/admin` to see accounts and configuration health and disable accounts, after confirming its password.    |
-| `TOTP_ENCRYPTION_KEY`                                            | no             | Enables two-factor sign-in: 32 random bytes, base64. Keep it with your backups: changing or losing it breaks existing 2FA codes (backup codes still work).                |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | no             | Email verification and password reset. Without SMTP, new accounts are verified automatically and "Forgot password" can't send anything.                                   |
-| `OPERATOR_CONTACT`                                               | no             | How to reach you (email or `https://` URL), shown on `/privacy` and `/terms`.                                                                                             |
-| `OPERATOR_NAME`                                                  | no             | Your name or organisation, shown before the contact.                                                                                                                      |
-| `CRON_SECRET`                                                    | no             | Authorises `/api/cron/prune-audit` from your scheduler (section 5). At least 16 characters.                                                                               |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`             | no             | A shared rate-limit store. Not needed for one app container (limits are kept in memory and reset on restart). Required if you run more than one app container.            |
-| `DEMO_MODE`                                                      | no             | `1` on a public demo: every page says not to store real passwords.                                                                                                        |
-| `SKIP_MIGRATIONS`                                                | no             | `1` skips the automatic database migration at start-up (section 8).                                                                                                       |
+| Variable                                                         | Needed         | What it does                                                                                                                                                                                                                                            |
+| ---------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AUTH_SECRET`                                                    | yes            | Signs sessions and re-authentication cookies. `openssl rand -base64 32`. Changing it signs everyone out.                                                                                                                                                |
+| `POSTGRES_PASSWORD`                                              | yes            | Password of the bundled PostgreSQL; the app's `DATABASE_URL` is built from it. Set it before the first start (the database keeps the first one).                                                                                                        |
+| `APP_URL`                                                        | behind a proxy | The public `https://` address. Used for passkeys (they only work on this exact host) and email links. Default `http://localhost:3000`.                                                                                                                  |
+| `APP_PORT`                                                       | no             | Where the app listens on the host. Default `3000` (all interfaces); use `127.0.0.1:3000` behind a proxy.                                                                                                                                                |
+| `KEYCRYPT_IMAGE`                                                 | no             | The image to run. Default `ghcr.io/kanishksharma04/keycrypt:latest`; pin a version.                                                                                                                                                                     |
+| `TRUSTED_IP_HEADER`                                              | behind a proxy | The one header your proxy overwrites with the client IP, e.g. `x-real-ip` (section 3).                                                                                                                                                                  |
+| `SIGNUPS`                                                        | no             | `open` (default): anyone can sign up. `invite`: only with `SIGNUP_INVITE_CODE`. `closed`: nobody new; existing accounts keep working. Any other value counts as `closed`.                                                                               |
+| `SIGNUP_INVITE_CODE`                                             | with `invite`  | The code people enter to sign up, at least 12 characters (`openssl rand -base64 15`). Change it to stop old invitations working.                                                                                                                        |
+| `ADMIN_EMAILS`                                                   | no             | Your own account's email (comma-separate several): lets it open `/admin` to see accounts and configuration health and disable accounts, after confirming its password.                                                                                  |
+| `TOTP_ENCRYPTION_KEY`                                            | no             | Enables two-factor sign-in: 32 random bytes, base64. Keep it with your backups: changing or losing it breaks existing 2FA codes (backup codes still work).                                                                                              |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | no             | Email verification and password reset. Without SMTP, new accounts are verified automatically, "Forgot password?" is hidden and `/auth/forgot-password` explains that resets need email.                                                                 |
+| `OPERATOR_CONTACT`                                               | no             | How to reach you (email or `https://` URL), shown on `/privacy` and `/terms`.                                                                                                                                                                           |
+| `OPERATOR_NAME`                                                  | no             | Your name or organisation, shown before the contact.                                                                                                                                                                                                    |
+| `CRON_SECRET`                                                    | no             | Authorises `/api/cron/prune-audit` from your scheduler (section 5). At least 16 characters.                                                                                                                                                             |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`             | no             | A shared rate-limit store. Limits are shared across instances only with it. Not needed for one app container (limits are kept in memory and reset on restart). Required if you run more than one app container, and on serverless hosts such as Vercel. |
+| `DEMO_MODE`                                                      | no             | `1` on a public demo: every page says not to store real passwords.                                                                                                                                                                                      |
+| `SKIP_MIGRATIONS`                                                | no             | `1` skips the automatic database migration at start-up (section 8).                                                                                                                                                                                     |
 
 When the app starts, it logs any missing or malformed setting by name, never its value:
 `docker compose logs app | head -20`. A malformed required setting stops it from starting.
+
+### Email (SMTP)
+
+KeyCrypt sends a few messages: the email-verification link at sign-up, password-reset links and
+email-change confirmations. Any SMTP server or transactional email provider works. Create SMTP
+credentials there, verify the domain (or single address) you send from, and set:
+
+| Variable     | What it is                                                                                                                                    |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SMTP_HOST`  | The provider's SMTP server name. Without it, nothing is sent.                                                                                 |
+| `SMTP_PORT`  | `587` (STARTTLS, the default) or `465` (TLS from the start).                                                                                  |
+| `SMTP_USER`  | The SMTP user name (some providers use a fixed name such as `apikey`).                                                                        |
+| `SMTP_PASS`  | The SMTP password or API key. Treat it as a secret.                                                                                           |
+| `EMAIL_FROM` | The sender, on a domain or address you verified with the provider. Without it mail is sent as `noreply@keycrypt.app`, which providers reject. |
+
+For example (placeholder values):
+
+```env
+SMTP_HOST="smtp.mail-provider.example"
+SMTP_PORT="587"
+SMTP_USER="keycrypt-sender"
+SMTP_PASS="the-smtp-password-from-your-provider"
+EMAIL_FROM="KeyCrypt <vault@example.com>"
+```
+
+Restart (`docker compose up -d --wait`), then open the admin page and choose **Send a test email**:
+it sends a fixed message to your own account's address. The page only says whether it worked;
+if it didn't, the server log has the error code (for example `EAUTH` for wrong credentials or
+`ECONNECTION` when the host or port can't be reached), never the password.
 
 ### The admin page
 
 Set `ADMIN_EMAILS` to your account's email, sign in, and open `/admin` (also linked from
 Settings → Operator). After confirming your account password you can see how many accounts there
 are and who signed up recently, find an account by email and **disable** it (it can't sign in,
-and its sessions end within a minute; its vault is kept) or re-enable it, and check which optional
-services are configured and when the daily cleanup job last ran. Vault contents never appear
-there: they're encrypted in each user's browser. Each change is recorded in your own activity log.
+and its sessions end within a minute; its vault is kept) or re-enable it, check which optional
+services are configured and when the daily cleanup job last ran, and send yourself a test email
+([Email (SMTP)](#email-smtp)). Vault contents never appear there: they're encrypted in each
+user's browser. Each change is recorded in your own activity log.
 Sign-ups and the invite code stay environment settings (`SIGNUPS`, `SIGNUP_INVITE_CODE`): change
 them and restart.
+
+In production, **Configuration health** warns when any of these is missing: email delivery
+(`SMTP_HOST`, and `EMAIL_FROM` once SMTP is set), `CRON_SECRET`, `ADMIN_EMAILS`, `OPERATOR_NAME`
+and `OPERATOR_CONTACT` (or a contact that is neither an email address nor an `https://` URL), as
+well as shared rate limits, `TOTP_ENCRYPTION_KEY` and an invite-only instance without an invite
+code. It shows names and states only, never values. `pnpm check:env` and the start-up log list
+the same settings as recommended.
+
+Without Upstash, every rate limit (sign-in, sign-up, passkeys, password confirmation, two-factor
+codes) is counted in each app instance's memory. With one container that's the whole server. On
+Vercel each serverless function instance counts separately, so an attacker whose requests land on
+several instances gets several times the limit: there, **Configuration health** warns that limits
+are per instance and the server logs one `[rate-limit]` warning at start-up (names only). Set both
+Upstash variables to share the limits.
 
 ## 5. Scheduled jobs
 

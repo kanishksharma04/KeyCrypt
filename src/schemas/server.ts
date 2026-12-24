@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { VaultItemType } from "@prisma/client";
+import { VaultItemType } from "@/generated/prisma/enums";
 import { emailSchema } from "./auth";
 
 // Input schemas for server actions (src/server/*). Every exported action
@@ -335,7 +335,7 @@ export const registrationResponseSchema = z.object({
     publicKeyAlgorithm: z.number().int().optional(),
   }),
   authenticatorAttachment: z.enum(["platform", "cross-platform"]).optional(),
-  clientExtensionResults: z.record(z.unknown()),
+  clientExtensionResults: z.record(z.string(), z.unknown()),
 });
 
 export const authenticationResponseSchema = z.object({
@@ -349,7 +349,7 @@ export const authenticationResponseSchema = z.object({
     userHandle: base64url(1024).optional(),
   }),
   authenticatorAttachment: z.enum(["platform", "cross-platform"]).optional(),
-  clientExtensionResults: z.record(z.unknown()),
+  clientExtensionResults: z.record(z.string(), z.unknown()),
 });
 
 export const finishPasskeyRegistrationInput = z.object({
@@ -453,6 +453,9 @@ export const emailChangeConfirmInput = z
 // ─── Operator admin page (src/server/admin-actions.ts) ──────────────────────
 
 export const adminSetDisabledInput = z.object({ userId: userIdSchema, disabled: z.boolean() });
+
+/** The operator test email takes no input: it always goes to the operator's own address. */
+export const adminSendTestEmailInput = z.object({}).strict();
 
 export const adminFindUserInput = z.object({
   email: z.string().trim().toLowerCase().email().max(254),

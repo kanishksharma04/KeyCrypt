@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 
 // Account emails are compared without regard to case: "Alice@x.com" and
 // "alice@x.com" are the same account. The auth schemas (src/schemas/auth.ts)

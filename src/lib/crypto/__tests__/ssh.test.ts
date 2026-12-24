@@ -149,6 +149,26 @@ describe("sshPublicKeyFromPrivateKey", () => {
     expect(sshPublicKeyFromPrivateKey(opensshPrivateKey(cut))).toBeNull();
   });
 
+  it("reads a key between other text, and handles adversarial input in linear time", () => {
+    const pem = opensshPrivateKey(blobOf(ED25519.pub));
+    const expected = ED25519.pub.split(" ").slice(0, 2).join(" ");
+    expect(sshPublicKeyFromPrivateKey(`notes before\n${pem}\nnotes after`)).toBe(expected);
+    // An END marker before the BEGIN marker doesn't count.
+    expect(sshPublicKeyFromPrivateKey("-----END OPENSSH PRIVATE KEY-----\n")).toBeNull();
+
+    // The old regex took seconds on these (one scan to the end per BEGIN marker).
+    const begin = "-----BEGIN OPENSSH PRIVATE KEY-----";
+    for (const input of [
+      begin.repeat(20_000),
+      begin + " ".repeat(1_000_000),
+      `${begin}\n`.repeat(20_000),
+    ]) {
+      const started = performance.now();
+      expect(sshPublicKeyFromPrivateKey(input)).toBeNull();
+      expect(performance.now() - started).toBeLessThan(250);
+    }
+  });
+
   it("returns null when the header ends early or holds no keys", () => {
     const header = concat(
       text("openssh-key-v1\0"),

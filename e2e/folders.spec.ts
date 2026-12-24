@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { PrismaClient } from "@prisma/client";
+import { testDb } from "./db";
 import { saveRecoveryKit } from "./recovery-kit";
 
 // Folders end to end: create, file items, filter, rename, find through the
 // command palette, delete. Folder names never reach the server in plain text.
 
-const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL_TEST } } });
+const db = testDb();
 test.afterAll(() => db.$disconnect());
 
 const run = Date.now();

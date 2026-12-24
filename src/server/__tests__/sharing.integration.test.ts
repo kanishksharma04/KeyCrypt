@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { VaultItemType } from "@prisma/client";
+import type { VaultItemType } from "@/generated/prisma/enums";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import {

@@ -1,0 +1,87 @@
+name: Production health
+
+# Every 15 minutes: GET $PRODUCTION_URL/api/health (retried, so one slow cold
+# start isn't an outage). When it still fails, opens one issue labelled
+# `incident` ("Production health check is failing"), or comments on the one
+# that is already open; when production answers again, comments and closes it.
+# The check only reads {"ok": true}; nothing printed includes a response body.
+# Runbook: docs/release-process.md#production-health-check.
+
+on:
+  schedule:
+    # Every 15 minutes, offset from the hour (GitHub may delay or skip
+    # scheduled runs under load).
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: production-health
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check /api/health
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The repository is public, so no contents permission is needed to read it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/smoke-test.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Check production health
+        id: health
+        continue-on-error: true
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PRODUCTION_URL" ]; then
+            echo "::error::The PRODUCTION_URL repository variable is not set."
+            exit 1
+          fi
+          node scripts/smoke-test.mjs check "$PRODUCTION_URL" --only health --attempts 4 --wait 20
+
+      - name: Open or update the incident issue, or close it on recovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OUTCOME: ${{ steps.health.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ISSUE_TITLE: "Production health check is failing"
+          LABEL: incident
+        run: |
+          set -euo pipefail
+          now="$(date -u +"%Y-%m-%d %H:%M UTC")"
+          open="$(gh issue list --repo "$REPO" --state open --label "$LABEL" --limit 100 --json number,title \
+            | jq -r --arg t "$ISSUE_TITLE" '[.[] | select(.title == $t)][0].number // empty')"
+
+          if [ "$OUTCOME" = "success" ]; then
+            if [ -n "$open" ]; then
+              gh issue comment "$open" --repo "$REPO" --body "Recovered: /api/health answered 200 at $now ($RUN_URL). Closing."
+              gh issue close "$open" --repo "$REPO" --reason completed
+            fi
+            echo "Production is healthy."
+            exit 0
+          fi
+
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$REPO" --body "Still failing at $now: $RUN_URL"
+          else
+            gh label create "$LABEL" --repo "$REPO" --color B60205 \
+              --description "Production is down or degraded" 2>/dev/null || true
+            gh issue create --repo "$REPO" --title "$ISSUE_TITLE" --label "$LABEL" --body "$(printf '%s\n' \
+              "The scheduled health check could not get 200 {\"ok\": true} from /api/health at $now, after 4 attempts." \
+              "" \
+              "Run: $RUN_URL" \
+              "" \
+              "Runbook: docs/release-process.md#production-health-check. This issue closes itself when the check passes again.")"
+          fi
+          echo "::error::Production health check failed."
+          exit 1

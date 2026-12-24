@@ -21,6 +21,10 @@ export const RECOMMENDED_SETTINGS = [
   "TOTP_ENCRYPTION_KEY",
   // Authorises the daily audit-log cron (src/app/api/cron/prune-audit).
   "CRON_SECRET",
+  // Who may open /admin, and who runs the instance (shown on /privacy and /terms).
+  "ADMIN_EMAILS",
+  "OPERATOR_NAME",
+  "OPERATOR_CONTACT",
 ];
 
 /** @param {string} value */

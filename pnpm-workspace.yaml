@@ -17,3 +17,25 @@ allowBuilds:
 # so this matters for Node (tests), but keep the patched version everywhere.
 overrides:
   "@xmldom/xmldom": "0.8.15"
+  # eslint-plugin-react-hooks (via eslint-config-next) accepts zod ^3.25 || ^4 but
+  # resolved 3.25.76, which GHSA-mrhx-c7xc-m3w5 affects (fixed in 4.6.6). Keep
+  # one zod, the app's: remove once a plain install resolves it to 4 anyway.
+  "eslint-plugin-react-hooks>zod": "^4.6.7"
+  # Dependency alerts (Dependabot), fixed within each dependent's own major version:
+  # - Prisma's CLI pins effect 3.20.0 (@prisma/config) and mysql2 3.24.4 (Studio's
+  #   MySQL driver; KeyCrypt doesn't use it). Neither runs in the app, but
+  #   @prisma/client's peer on prisma makes them count as runtime. Drop these when
+  #   Prisma releases with patched versions.
+  "@prisma/config>effect": "3.22.6"
+  "prisma>mysql2": "3.27.0"
+  # Babel 7 (used by next and the React Compiler plugin) asks for semver ^6.3.1.
+  "semver@>=6 <6.3.2": "6.3.2"
+  # eslint (minimatch 3) and typescript-eslint (minimatch 10/11): development only.
+  "brace-expansion@<1.1.22": "1.1.22"
+  "brace-expansion@>=5 <5.1.6": "5.1.6"
+  # typescript-eslint 8.77 uses minimatch 11 (patched); eslint-config-next asks for ^8.56.
+  "typescript-eslint": "^8.77.0"
+  # shadcn's CLI (@dotenvx/dotenvx asks for undici ^7.11, @shadcn/registry ^7.30.1).
+  "undici@>=7 <7.30.5": "7.30.5"
+  # commitlint asks for es-toolkit ^1.46.
+  "es-toolkit@<1.54.0": "1.54.0"

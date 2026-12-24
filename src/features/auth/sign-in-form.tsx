@@ -17,9 +17,15 @@ interface SignInFormProps {
   notice?: string;
   /** Show the "Sign up" link (false when SIGNUPS=closed). */
   allowSignUp?: boolean;
+  /** Show "Forgot password?" (false when the server can't send email). */
+  allowPasswordReset?: boolean;
 }
 
-export function SignInForm({ notice, allowSignUp = true }: SignInFormProps = {}) {
+export function SignInForm({
+  notice,
+  allowSignUp = true,
+  allowPasswordReset = true,
+}: SignInFormProps = {}) {
   const [serverError, setServerError] = useState<string>();
   const [showPassword, setShowPassword] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -61,8 +67,12 @@ export function SignInForm({ notice, allowSignUp = true }: SignInFormProps = {})
           );
         } else if (result.code === "EMAIL_NOT_VERIFIED") {
           setServerError("Please verify your email before signing in.");
-        } else {
+        } else if (result.error === "CredentialsSignin") {
           setServerError("Invalid email or password.");
+        } else {
+          // Anything else (e.g. "Configuration") means authorize() threw: a server
+          // problem, not a wrong password. Don't send people chasing their password.
+          setServerError("Sign-in isn't working right now. Please try again in a few minutes.");
         }
       } else {
         // Hard navigate so the browser sends the new session cookie in the next request
@@ -136,12 +146,14 @@ export function SignInForm({ notice, allowSignUp = true }: SignInFormProps = {})
               <label htmlFor="password" className="text-sm font-medium">
                 Password
               </label>
-              <Link
-                href="/auth/forgot-password"
-                className="text-muted-foreground text-xs underline-offset-4 hover:underline focus-visible:rounded"
-              >
-                Forgot password?
-              </Link>
+              {allowPasswordReset && (
+                <Link
+                  href="/auth/forgot-password"
+                  className="text-muted-foreground text-xs underline-offset-4 hover:underline focus-visible:rounded"
+                >
+                  Forgot password?
+                </Link>
+              )}
             </div>
             <div className="relative">
               <Input

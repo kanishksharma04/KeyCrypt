@@ -179,7 +179,7 @@ export function parseTotpInput(
       throw new TotpParseError("Only time-based (TOTP) codes are supported.");
     }
     return checkedParams({
-      secret: parsed.secret.base32.replace(/=+$/, ""),
+      secret: trimPadding(parsed.secret.base32),
       issuer: parsed.issuer || fallback.issuer || "",
       account: parsed.label || fallback.account || "",
       algorithm: parsed.algorithm as TotpAlgorithm,
@@ -188,13 +188,20 @@ export function parseTotpInput(
     });
   }
   return checkedParams({
-    secret: value.replace(/[\s-]/g, "").replace(/=+$/, "").toUpperCase(),
+    secret: trimPadding(value.replace(/[\s-]/g, "")).toUpperCase(),
     issuer: fallback.issuer ?? "",
     account: fallback.account ?? "",
     algorithm: "SHA1",
     digits: 6,
     period: 30,
   });
+}
+
+/** Drops trailing "=" padding with a loop: /=+$/ is quadratic on long runs of "=". */
+function trimPadding(s: string): string {
+  let end = s.length;
+  while (end > 0 && s[end - 1] === "=") end--;
+  return s.slice(0, end);
 }
 
 function itemTotp(p: TotpParams): TOTP {

@@ -3,8 +3,8 @@ import { db } from "@/lib/db";
 import { json, unauthorized } from "../respond";
 
 // GET /api/ext/manifest: the vault manifest (ciphertext and counter;
-// docs/adr/0003-vault-integrity.md), which the extension updates when it saves
-// a login. Authenticated by the session cookie; scoped to the session user.
+// docs/adr/0003-vault-integrity.md): the extension checks the items it loads
+// against it (extension/src/integrity.ts) and updates it when it saves a login. Authenticated by the session cookie; scoped to the session user.
 
 export const dynamic = "force-dynamic";
 

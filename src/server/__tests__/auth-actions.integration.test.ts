@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import nodemailer from "nodemailer";
 import { db } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import {
@@ -8,6 +9,7 @@ import {
   verifyEmailAction,
 } from "@/server/auth-actions";
 import { WEAK_PASSWORD_MESSAGE } from "@/schemas/password";
+import { PASSWORD_RESET_UNAVAILABLE } from "@/lib/action-errors";
 
 // Emails are matched without regard to case: "Alice@x.com" and "alice@x.com"
 // are the same account. New addresses are stored lower-cased; accounts stored
@@ -142,5 +144,58 @@ describe("auth actions: password strength", () => {
     const after = await db.user.findUniqueOrThrow({ where: { id: user.id } });
     expect(await verifyPassword(PASSWORD, after.passwordHash ?? "")).toBe(true);
     expect(after.tokenVersion).toBe(0);
+  });
+});
+
+describe("auth actions: servers without email delivery", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("refuses a password reset with one generic answer and makes no token", async () => {
+    await db.user.create({
+      data: { email: "hana@test.local", passwordHash: "x", emailVerified: new Date() },
+    });
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SMTP_HOST", "");
+    vi.stubEnv("E2E", "");
+    const createTransport = vi.spyOn(nodemailer, "createTransport");
+
+    const known = await forgotPasswordAction({ email: "hana@test.local" });
+    const unknown = await forgotPasswordAction({ email: "nobody@test.local" });
+    expect(known).toEqual({ error: PASSWORD_RESET_UNAVAILABLE });
+    expect(unknown).toEqual(known);
+    expect(createTransport).not.toHaveBeenCalled();
+    expect(await db.verificationToken.count()).toBe(0);
+  });
+
+  it("answers success when the send fails, and logs neither the address nor the SMTP reply", async () => {
+    await db.user.create({
+      data: { email: "ivan@test.local", passwordHash: "x", emailVerified: new Date() },
+    });
+    const failure = Object.assign(new Error("550 ivan@test.local rejected by smtp.hidden.test"), {
+      code: "EENVELOPE",
+    });
+    vi.spyOn(nodemailer, "createTransport").mockReturnValue({
+      sendMail: vi.fn().mockRejectedValue(failure),
+    } as never);
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(await forgotPasswordAction({ email: "ivan@test.local" })).toEqual({ success: true });
+    expect(errorLog.mock.calls).toEqual([["[auth] Password reset email failed (EENVELOPE)."]]);
+    const logged = JSON.stringify(errorLog.mock.calls);
+    expect(logged).not.toContain("ivan@test.local");
+    expect(logged).not.toContain("smtp.hidden.test");
+  });
+
+  it("keeps sign-up working: the account is verified at once", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SMTP_HOST", "");
+    vi.stubEnv("E2E", "");
+    vi.stubEnv("SIGNUPS", "open");
+    expect(await signUp("jade@test.local")).toMatchObject({ success: true });
+    const user = await db.user.findFirstOrThrow({ where: { email: "jade@test.local" } });
+    expect(user.emailVerified).not.toBeNull();
   });
 });

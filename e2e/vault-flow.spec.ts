@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { PrismaClient } from "@prisma/client";
+import { testDb } from "./db";
 import { saveRecoveryKit } from "./recovery-kit";
 
-const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL_TEST } } });
+const db = testDb();
 test.afterAll(() => db.$disconnect());
 
 // Core vault flow against a production build:

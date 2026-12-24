@@ -13,6 +13,13 @@ known limitations, how to run every test suite, and [test vectors](docs/test-vec
 each construction (key derivation, key wrapping, item encryption with AAD, the recovery key,
 passkey unlock, the encrypted export and sharing). KeyCrypt hasn't had an independent audit yet.
 
+## If your password, recovery key or a device was exposed
+
+That isn't a vulnerability report: follow the
+[account-compromise runbook](docs/runbooks/account-compromise.md). It covers the account password,
+the master password, the recovery key, a two-factor device and a lost or shared signed-in device,
+step by step, with the Settings page names.
+
 ## Supported versions
 
 KeyCrypt publishes versioned releases ([GitHub Releases](https://github.com/kanishksharma04/KeyCrypt/releases),

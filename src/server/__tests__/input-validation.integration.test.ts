@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { VaultItemType } from "@prisma/client";
+import type { VaultItemType } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
 import { createVaultItemAction, updateVaultItemAction } from "@/server/vault-item-actions";
 import { setupVaultAction } from "@/server/vault-actions";

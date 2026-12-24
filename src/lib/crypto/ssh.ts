@@ -24,7 +24,16 @@ const KEY_FIELDS: Record<string, number> = {
 const isKeyType = (type: string) => Object.hasOwn(KEY_FIELDS, type);
 
 const OPENSSH_MAGIC = "openssh-key-v1\0";
-const PEM_RE = /-----BEGIN OPENSSH PRIVATE KEY-----([\s\S]*?)-----END OPENSSH PRIVATE KEY-----/;
+const PEM_BEGIN = "-----BEGIN OPENSSH PRIVATE KEY-----";
+const PEM_END = "-----END OPENSSH PRIVATE KEY-----";
+
+/** The text between the PEM markers, or null. indexOf keeps it linear (no regex backtracking). */
+function pemBody(text: string): string | null {
+  const start = text.indexOf(PEM_BEGIN);
+  if (start < 0) return null;
+  const end = text.indexOf(PEM_END, start + PEM_BEGIN.length);
+  return end < 0 ? null : text.slice(start + PEM_BEGIN.length, end);
+}
 
 export class SshKeyFormatError extends Error {
   constructor(message = "Not an SSH public key.") {
@@ -113,10 +122,10 @@ export async function sshKeyFingerprint(publicKey: string): Promise<string> {
  * public key can't be read without parsing the private key itself).
  */
 export function sshPublicKeyFromPrivateKey(privateKey: string): string | null {
-  const match = PEM_RE.exec(privateKey);
-  if (!match) return null;
+  const body = pemBody(privateKey);
+  if (body === null) return null;
   try {
-    const bytes = decodeBase64((match[1] ?? "").replace(/\s+/g, ""));
+    const bytes = decodeBase64(body.replace(/\s+/g, ""));
     if (bytesToString(bytes.subarray(0, OPENSSH_MAGIC.length)) !== OPENSSH_MAGIC) return null;
     const reader = new SshReader(bytes.subarray(OPENSSH_MAGIC.length));
     reader.string(); // cipher name (e.g. "none", "aes256-ctr")

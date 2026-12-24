@@ -12,6 +12,10 @@ import { join, relative } from "node:path";
  * docs/adr/0003-vault-integrity.md (the vault manifest) and to 2,100 by
  * docs/adr/0004-encrypted-imports.md (Bitwarden and KeePass imports). Keep in sync with
  * docs/security-review.md (a unit test checks).
+ *
+ * FROZEN at 2,100 until the independent audit report: no new cryptographic
+ * features or primitives, only bug and security fixes (docs/adr/0002-product-direction.md,
+ * "Addendum (2026-12-07): crypto feature freeze until the audit").
  */
 export const CRYPTO_BUDGET = 2100;
 

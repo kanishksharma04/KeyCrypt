@@ -9,6 +9,186 @@ they were written up.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
+### Added
+
+- A production health check (`.github/workflows/production-health.yml`): every 15 minutes it
+  calls `/api/health` with retries, opens one issue labelled `incident` when production stays
+  down and closes it when production answers again.
+- The privacy policy has a "Browser extension" section (what the extension keeps and sends), and
+  `extension/STORE_LISTING.md` lists each permission, the data handled and the default server for
+  the store submissions. The extension's version now follows the app's.
+- The browser extension checks the vault manifest (ADR 0003) every time the popup loads the
+  vault, as the web app does: a login or authenticator key hidden, added, replaced, given another
+  type or brought back from Trash, a manifest that doesn't open, or an older counter than it has
+  already seen shows "Your vault may have been changed on the server" in the popup, with a link
+  to the vault. It uses the existing crypto (`keycrypt/crypto`); nothing new is stored.
+
+### Changed
+
+- Crypto feature freeze until the independent audit report: no new cryptographic features or
+  primitives in `src/lib/crypto`, only bug and security fixes, and the size budget stays at 2,100
+  lines (addendum to [ADR 0002](docs/adr/0002-product-direction.md)).
+- Prisma 7 (from 6.19). The client is generated into `src/generated/prisma` (not committed) and
+  connects through the node-postgres driver adapter (`@prisma/adapter-pg`), with no native query
+  engine, so `binaryTargets` is gone. The CLI reads the database URL from the new
+  `prisma.config.ts` (it still fills in a missing `DATABASE_URL` from `.env`); the Docker image
+  runs `migrate deploy` with that config. Connections still give up after 5 seconds, as before.
+
+### Security
+
+- Dependency alerts cleared: papaparse 5.7.2 (CSV import), and pnpm overrides for the patched
+  versions of what Prisma's CLI pins (effect 3.22.6, mysql2 3.27.0; the Docker image's CLI gets
+  the same), Babel's semver 6.3.2, and development-only brace-expansion, undici, es-toolkit and
+  minimatch (through typescript-eslint 8.77). Vitest 4.1.12. `pnpm audit` reports nothing.
+- GitHub Actions: checkout 7.0.1, setup-node 7.1.0, upload-artifact 7.0.2,
+  dependency-review-action 5.0.1 and pnpm/action-setup 6.1.1, all on Node.js 24 and pinned to
+  full commit SHAs.
+- Zod 4.6.7 (from 3.25.76), fixing GHSA-mrhx-c7xc-m3w5 (memory exhaustion when validating
+  oversized constrained collections). It is now the only Zod in the dependency tree: shadcn is
+  updated to 4.24.1, and a pnpm override moves eslint-plugin-react-hooks onto it. Server actions
+  still answer `{ error: "Invalid input" }`, and the password schemas are still parsed with
+  `safeParseAsync`. Forms can now show "Passwords do not match" together with a password-field
+  error, since Zod 4 runs object refinements after field checks fail.
+
+## [0.4.5] - 2026-12-06
+
+0.4.4's deploy also stopped before reaching production; 0.4.5 has the same app code plus this
+fix.
+
+### Fixed
+
+- Release workflow: the prebuilt functions reference the tracked `.env.example`, which
+  `.vercelignore`'s `.env*` rule left out of the upload. It is now re-included (only at the
+  project root); every other env file is still ignored.
+
+## [0.4.4] - 2026-12-06
+
+0.4.3's deploy stopped before reaching production, so production never ran 0.4.3; 0.4.4 has the
+same app code plus this fix.
+
+### Fixed
+
+- Release workflow: `vercel deploy --prebuilt` follows `.vercelignore`, which listed `.next`, so
+  the upload left out files the prebuilt functions need and the deploy failed. `.next` and
+  `node_modules` are no longer ignored, build artefacts are matched at the project root only, and
+  a test checks the rules against paths a prebuilt deploy reads.
+
+## [0.4.3] - 2026-12-06
+
+### Added
+
+- **Health endpoint**: `GET /api/health` runs `SELECT 1` and answers `200 {"ok": true}` or
+  `503 {"ok": false}`, with `Cache-Control: no-store` and no versions, hostnames or error text.
+  It needs no session and has a per-IP rate limit.
+- **Post-deploy smoke test and rollback**: after the release workflow verifies the hashed build,
+  `scripts/smoke-test.mjs` checks `/api/health` and that a credentials sign-in with a made-up
+  address is refused with `CredentialsSignin`. If either fails, production is rolled back to the
+  deployment it replaced and the job fails.
+- **"Send a test email"** on `/admin`: a fixed message to the operator's own address, to check
+  the SMTP settings. The result is success or a generic error (no SMTP details); 5 an hour;
+  recorded as `admin.email.test`.
+- **Config warnings**: `/admin` config health and `pnpm check:env` flag a production server
+  without `ADMIN_EMAILS`, `OPERATOR_NAME`, `OPERATOR_CONTACT` or `CRON_SECRET`, SMTP without
+  `EMAIL_FROM`, and serverless instances whose rate limits aren't shared (no Upstash); the last is
+  also logged once at start-up.
+- **Account-compromise runbook** (`docs/runbooks/account-compromise.md`), linked from
+  `SECURITY.md` and the README.
+- **Secrets inventory** in `docs/release-process.md`: every secret, where it lives and how to
+  rotate it.
+- **Secret expiry reminder**: a weekly workflow opens an issue when a secret listed in
+  `.github/secret-expiry.json` expires within 21 days.
+
+### Fixed
+
+- Servers without email delivery: "Forgot password?" is hidden on the sign-in page and
+  `/auth/forgot-password` explains that resets need email. The forgot-password action returns a
+  generic error instead of throwing, and a failed send is logged by error code only, never the
+  address. Sign-up is unchanged (accounts are verified at once).
+- SSH and TOTP parsing: two regexes that took quadratic time on crafted input (CodeQL
+  `js/polynomial-redos`) are replaced with linear code: OpenSSH private-key markers are found
+  with `indexOf`, and `=` padding on TOTP secrets is trimmed with a loop.
+
+### Changed
+
+- Dependency updates: `@zxcvbn-ts/core` 4.3.0, `@zxcvbn-ts/language-common` 4.2.0,
+  `@testing-library/user-event` 14.6.13, `vite` 8.4.0 (extension), `browserslist` 4.29.6 and
+  `baseline-browser-mapping` 2.11.42.
+
+## [0.4.2] - 2026-12-04
+
+### Fixed
+
+- Production: 0.4.1 deployed, but every database query failed, so nobody could sign in. Releases
+  build on Ubuntu and Vercel runs Amazon Linux; the Prisma schema now bundles that engine too
+  (`binaryTargets = ["native", "rhel-openssl-3.0.x"]`).
+- Sign-in: a server error no longer shows "Invalid email or password". Only a real credentials
+  failure does; anything else says sign-in isn't working right now.
+- Build manifest: source maps (`.map`) are left out. Vercel serves them only to its team, so the
+  release workflow's post-deploy check could never fetch them.
+
+## [0.4.1] - 2026-12-04
+
+The first release to reach production through the build-once release workflow. 0.4.0's
+workflow stopped before deploying, so production never ran 0.4.0; 0.4.1 has the same app code.
+
+### Fixed
+
+- Release workflow: the "Apply production migrations" step ran `node scripts/vercel-build.mjs`
+  directly, so `prisma` wasn't on `PATH` and the job stopped before deploying. It now runs through
+  `pnpm exec`.
+
+## [0.4.0] - 2026-12-04
+
+### Added
+
+- **Shared vaults for families** (`/vault/families`): a vault with its own key, sealed for each
+  member and signed by the owner; owner, editor and viewer roles enforced by the server
+  ([ADR 0005](docs/adr/0005-shared-vaults-and-emergency-access.md), which also designs emergency
+  access)
+- **Vault-key rotation** (Settings → Vault key): everything re-encrypted under a new key, a new
+  recovery key, passkey-unlock wraps removed, other tabs locked
+- **Signed shares**: a signing key next to each sharing key; recipients see "Verified sender" or a
+  warning, and fingerprints cover both keys
+- **Vault integrity check**: an encrypted record of every item, sent with every write and checked
+  on every load, so hidden, rolled-back or changed items are reported
+  ([ADR 0003](docs/adr/0003-vault-integrity.md))
+- **Operator page** (`/admin`, for `ADMIN_EMAILS`): accounts, disabling and re-enabling them, and
+  configuration health
+- **Imports**: password-protected Bitwarden exports and KeePass / KeePassXC databases (`.kdbx`)
+  ([ADR 0004](docs/adr/0004-encrypted-imports.md))
+- **Phones**: bottom tabs, 44px touch targets, safe areas, full-screen item details and an
+  install prompt; Playwright runs the main flows on iPhone and Pixel viewports
+- **Email change** with confirmation, **dashboard reminders** for the recovery key and exports,
+  a **passkey and passphrase offer** during setup, and an extension that **connects to any
+  KeyCrypt server**
+- **Releases are signed** (Sigstore, keyless): the build manifest and the Docker image;
+  `verify:deployment --verify-signature` checks the manifest
+- Maintainer, release and triage guides, a security-audit request for proposals
+  (`docs/audit/`), and a crypto size budget checked in CI
+
+### Changed
+
+- **Production is deployed only by a release**, from exactly the build the release hashed and
+  signed (`vercel build`, then `vercel deploy --prebuilt`); production migrations run in that
+  workflow, right before the deploy ([docs/verifying-builds.md](docs/verifying-builds.md))
+- CI builds every commit twice and fails if the two builds differ
+- Accessibility: every key page passes axe (WCAG 2.1 A and AA) in both themes
+- Dependency updates (qs, vitest, vite, hono, cross-spawn, fast-uri and others)
+
+### Fixed
+
+- One person could lock another out of password sign-in by failing it from many addresses
+- The service worker now versions its caches per build and drops old ones
+- On phones, toasts could widen the page and cause sideways scrolling
+
+### Database
+
+- Migrations `20261122110000_recovery_confirmed`, `20261124083000_signed_shares`,
+  `20261124100000_vault_manifest`, `20261126080000_user_disabled`,
+  `20261126090000_shared_vaults` (all add columns or tables)
+
 ## [0.3.0] - 2026-11-20
 
 ### Added
@@ -232,6 +412,13 @@ they were written up.
   props from the server layout
 - Strength meter bars rendering on empty master password field
 
-[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.5...v0.5.0
+[0.4.5]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.4...v0.4.5
+[0.4.4]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.3...v0.4.4
+[0.4.3]: https://github.com/kanishksharma04/KeyCrypt/compare/v0.4.2...v0.4.3
+[0.4.2]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.4.2
+[0.4.1]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.4.1
+[0.4.0]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.4.0
 [0.3.0]: https://github.com/kanishksharma04/KeyCrypt/releases/tag/v0.3.0
 [0.2.0]: https://github.com/kanishksharma04/KeyCrypt/tree/af7ae14

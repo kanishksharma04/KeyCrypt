@@ -7,7 +7,8 @@ main attack KeyCrypt can't fully prevent
 ([Attacks not covered](threat-model.md#attacks-not-covered)).
 
 Build verification narrows that gap. Every release publishes the SHA-256 of every file the app
-serves from `/_next/static`, plus the service worker `/sw.js` (`build-manifest.sha256.json`,
+serves from `/_next/static` (source maps aside: they aren't code the browser runs, and Vercel
+serves them only to its team), plus the service worker `/sw.js` (`build-manifest.sha256.json`,
 attached to the [GitHub Release](https://github.com/kanishksharma04/KeyCrypt/releases)). Anyone
 can then fetch each of those files from a deployment and check that they are exactly the
 published build.
@@ -89,7 +90,7 @@ Since 0.4.0, the hosted demo is deployed only by the release workflow, from the 
 2. `node scripts/build-manifest.mjs --vercel-output .vercel/output` hashes that **Build Output**,
    the exact files that will be uploaded.
 3. **cosign** signs the manifest (keyless, see [Signatures](#signatures)).
-4. `node scripts/vercel-build.mjs --migrate-only` applies pending Prisma migrations to the
+4. `pnpm exec node scripts/vercel-build.mjs --migrate-only` applies pending Prisma migrations to the
    production database. This is now the only place production migrations run, right before the
    deploy, so the new code never meets an older schema.
 5. **`vercel deploy --prebuilt --prod`** uploads that same output. Vercel doesn't build it again.

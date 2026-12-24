@@ -1,11 +1,11 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { PrismaClient } from "@prisma/client";
+import { testDb } from "./db";
 
 // The operator page (/admin): only for ADMIN_EMAILS (e2e-admin@test.local in
 // playwright.config.ts), after a password confirmation. The operator disables
 // an account, which then can't sign in, and re-enables it.
 
-const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL_TEST } } });
+const db = testDb();
 const run = Date.now();
 const ADMIN = { email: "e2e-admin@test.local", password: "Admin-Account-Pass-1!" };
 const USER = { email: `e2e-admin-target-${run}@test.local`, password: "Target-Account-Pass-1!" };
@@ -83,11 +83,16 @@ test("an operator disables and re-enables an account; others can't see the page"
   await signIn(user, USER);
   await expect(user).toHaveURL(/\/vault\/setup$/);
 
+  // Send a test email to the operator's own address (logged, not sent, in E2E).
+  await admin.getByRole("button", { name: "Send a test email" }).click();
+  await expect(admin.getByText("Test email sent.", { exact: false })).toBeVisible();
+
   const operatorLog = await db.auditLog.findMany({
     where: { user: { email: ADMIN.email }, action: { startsWith: "admin." } },
     select: { action: true },
   });
   expect(operatorLog.map((a) => a.action).sort()).toEqual([
+    "admin.email.test",
     "admin.user.disabled",
     "admin.user.enabled",
   ]);

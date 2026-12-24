@@ -68,6 +68,21 @@ export async function sendPasswordResetEmail(email: string, token: string) {
   );
 }
 
+// ─── Operator test email (src/server/admin-actions.ts) ─────────────────────
+
+export const TEST_EMAIL_SUBJECT = "KeyCrypt test email";
+
+/** To the signed-in operator's own address: a fixed message with no links. */
+export async function sendTestEmail(to: string) {
+  return send(
+    to,
+    TEST_EMAIL_SUBJECT,
+    `<p>This is a test email from the admin page of your KeyCrypt server. If you can read it,
+     email delivery works.</p>
+     <p>You can delete it. Nothing needs to be done.</p>`
+  );
+}
+
 // ─── Email change (src/server/account-actions.ts) ──────────────────────────
 
 /** To the NEW address: the link that completes the change (1 hour, single use). */

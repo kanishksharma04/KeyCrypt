@@ -102,3 +102,14 @@ describe("relativeTime", () => {
     );
   });
 });
+
+describe("operator test email label", () => {
+  it("says whether the test email went out", () => {
+    expect(activityLabel("admin.email.test", { delivered: true })).toBe(
+      "Sent a test email (operator)"
+    );
+    expect(activityLabel("admin.email.test", { delivered: false })).toBe(
+      "Test email failed (operator)"
+    );
+  });
+});

@@ -1,0 +1,37 @@
+# Files `vercel` (the CLI) must never upload. Production is built in GitHub
+# Actions and deployed with `vercel deploy --prebuilt` (release.yml). That upload
+# follows this file too, and the prebuilt functions read files under .next/ and
+# node_modules/ and the root .env.example, so none of them may be ignored here:
+# v0.4.3's deploy failed when .next was listed, v0.4.4's when .env.example was.
+# Build artefacts are anchored with a leading "/" so they only match at the
+# project root, never inside .next or node_modules.
+
+# Local settings and secrets (at any depth). .env.example is tracked and holds no
+# secrets; the prebuilt functions reference it, so it must be uploaded.
+.env*
+!/.env.example
+*.pem
+*.key
+
+# Local-only notes, reports and agent files
+*.pdf
+AGENTS.md
+.claude
+
+# Build caches and test artefacts (project root only)
+/.next/cache
+/coverage
+/test-results
+/playwright-report
+/blob-report
+/*.tsbuildinfo
+/build-manifest*.json
+/extension/dist
+/extension/dist-e2e
+/extension/packages
+
+# Editor and OS files
+/.vscode
+/.idea
+.DS_Store
+/*.log

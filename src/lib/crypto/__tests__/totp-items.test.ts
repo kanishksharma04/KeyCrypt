@@ -108,6 +108,25 @@ describe("parseTotpInput", () => {
     );
   });
 
+  it("strips only trailing padding, and handles long runs of '=' in linear time", () => {
+    expect(parseTotpInput("JBSWY3DPEHPK3PXP====").secret).toBe("JBSWY3DPEHPK3PXP");
+    expect(() => parseTotpInput("JBSWY3DP=EHPK3PXP")).toThrow(TotpParseError);
+    expect(() => parseTotpInput("=".repeat(16))).toThrow(TotpParseError);
+
+    // The old /=+$/ took seconds on these (one scan of the run per starting "=").
+    const run = "=".repeat(100_000);
+    for (const [input, ok] of [
+      [`JBSWY3DPEHPK3PXP${run}`, true],
+      [`JBSWY3DPEHPK3PXP${run}!`, false],
+      [`otpauth://totp/x?secret=JBSWY3DPEHPK3PXP${run}!`, false],
+    ] as const) {
+      const started = performance.now();
+      if (ok) expect(parseTotpInput(input).secret).toBe("JBSWY3DPEHPK3PXP");
+      else expect(() => parseTotpInput(input)).toThrow(TotpParseError);
+      expect(performance.now() - started).toBeLessThan(250);
+    }
+  });
+
   it("reads an otpauth:// link with its issuer, account and parameters", () => {
     expect(
       parseTotpInput(

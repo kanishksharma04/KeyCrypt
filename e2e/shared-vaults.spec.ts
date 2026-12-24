@@ -1,12 +1,12 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { PrismaClient } from "@prisma/client";
+import { testDb } from "./db";
 import { saveRecoveryKit } from "./recovery-kit";
 
 // Families: Alice creates a shared vault and adds Bob (editor) and Carol
 // (viewer) after comparing fingerprints. Bob adds a login; Carol sees it,
 // read-only. The server stores only ciphertext (ADR 0005).
 
-const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL_TEST } } });
+const db = testDb();
 const run = Date.now();
 const person = (name: string) => ({
   name,

@@ -4,8 +4,9 @@ KeyCrypt hasn't been audited yet. This folder holds what's needed to get one don
 published report.
 
 - [request-for-proposals.md](request-for-proposals.md): scope, out of scope, deliverables,
-  timeline and how findings are published. It pins the commit to review: `1588c17`
-  (`1588c1795f8cc2be03452cb4d9515bae0b1e7d83`, 24 November 2026).
+  timeline and how findings are published. It pins the commit to review: `v0.5.0`, `4cd115b`
+  (`4cd115b228ceb4ac3c438af266a9179e2b654b8a`, 8 December 2026). The crypto core is frozen until
+  the report ([ADR 0002 addendum](../adr/0002-product-direction.md)).
 - [../security-review.md](../security-review.md): the reviewer's guide the request points to.
 
 **Nobody has been contacted.** Sending the request is a manual step for the maintainer.
@@ -45,9 +46,10 @@ criteria first.
 
 ## Before sending
 
-- [ ] Re-pin the commit in the request if code changed since `1588c17`, and list what changed.
-- [ ] Refresh [../security-review.md](../security-review.md) and run
-      `node scripts/generate-test-vectors.mjs --check`.
+- [x] Re-pin the request to `v0.5.0` and list what changed since the first draft (8 December 2026).
+- [ ] Re-pin again if code changed since `v0.5.0`, and list what changed.
+- [x] Refresh [../security-review.md](../security-review.md) for `v0.5.0` and run
+      `node scripts/generate-test-vectors.mjs --check` (8 December 2026).
 - [ ] Decide how the audit is funded, and whether to apply to a programme first.
 - [ ] Add a contact address to the request.
 

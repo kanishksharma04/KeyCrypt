@@ -68,6 +68,21 @@ describe("/privacy agrees with docs/threat-model.md", () => {
   });
 });
 
+describe("/privacy covers the browser extension", () => {
+  const page = text(<PrivacyPage />);
+  const listing = readFileSync(resolve(__dirname, "../../../extension/STORE_LISTING.md"), "utf8");
+
+  it("says what it handles and keeps, as the store listing does", () => {
+    expect(page).toContain("Browser extension");
+    expect(page).toContain("sends this server only ciphertext");
+    expect(page).toContain("stores one thing on your device: the address of the KeyCrypt server");
+    expect(page).toContain("for up to 5 minutes");
+    expect(page).toContain("off by default");
+    expect(listing).toContain("up to 5 minutes");
+    expect(listing).toContain("https://keycrypt-woad.vercel.app/privacy");
+  });
+});
+
 describe("/terms", () => {
   it("says the service is provided as is under the MIT license", () => {
     const page = text(<TermsPage />);

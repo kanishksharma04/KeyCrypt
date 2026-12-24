@@ -32,6 +32,7 @@ const LABELS: Record<string, string> = {
   "vault.shared_vault.item_deleted": "Item deleted from a shared vault",
   "admin.user.disabled": "Disabled an account (operator)",
   "admin.user.enabled": "Re-enabled an account (operator)",
+  "admin.email.test": "Sent a test email (operator)",
   "vault.master_password.changed": "Master password changed",
   "vault.item.create": "Item created",
   "vault.item.delete": "Item deleted",
@@ -69,6 +70,7 @@ const EXPORT_FORMATS: Record<string, string> = {
 export function activityLabel(action: string, metadata?: unknown): string {
   const base = LABELS[action] ?? action;
   const m = (metadata ?? {}) as Record<string, unknown>;
+  if (action === "admin.email.test" && m.delivered === false) return "Test email failed (operator)";
   if (
     (action === "vault.item.create" ||
       action === "vault.share.created" ||

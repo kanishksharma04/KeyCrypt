@@ -238,3 +238,25 @@ describe("Upstash store", () => {
     expect(results).toEqual([false, false, true]);
   });
 });
+
+describe("fallback warning", () => {
+  const fallbackWarnings = (warn: { mock: { calls: unknown[][] } }) =>
+    warn.mock.calls.filter((args) => String(args[0]).startsWith("[rate-limit]"));
+
+  it("warns once on first use on a production server off Vercel", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await isRateLimited("warn-test-a", 5, 60_000);
+    await isRateLimited("warn-test-b", 5, 60_000);
+    expect(fallbackWarnings(warn)).toHaveLength(1);
+  });
+
+  it("leaves the warning to start-up on Vercel", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "1");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await isRateLimited("warn-test-c", 5, 60_000);
+    expect(fallbackWarnings(warn)).toHaveLength(0);
+  });
+});

@@ -13,6 +13,7 @@ import {
   VaultKeyUnwrapError,
   verifyVaultKey,
 } from "keycrypt/crypto";
+import { checkIntegrity, type IntegrityResult, type StoredManifest } from "./integrity";
 import { getServerUrl } from "./server-url";
 
 // Talks to the KeyCrypt server (session cookie, JSON) and does all vault
@@ -66,6 +67,8 @@ export interface AuthenticatorEntry {
 export interface DecryptedVault {
   logins: LoginEntry[];
   authenticators: AuthenticatorEntry[];
+  /** The vault manifest check for these rows (src/integrity.ts). */
+  integrity: IntegrityResult;
 }
 
 export class NotSignedInError extends Error {}
@@ -155,15 +158,63 @@ async function openRow(
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-/** Logins and authenticators, decrypted locally (AAD = user, item id, type). */
-export async function loadVault(key: CryptoKey, userId: string): Promise<DecryptedVault> {
-  const [loginRows, otpRows] = await Promise.all([
+/**
+ * The highest manifest counter opened per user, in the background worker's
+ * memory only, so a server that later serves an older vault is caught while the
+ * worker runs (the web app keeps its own across visits).
+ */
+const seenCounters = new Map<string, number>();
+
+function rememberCounter(userId: string, counter: number): void {
+  if (counter > (seenCounters.get(userId) ?? 0)) seenCounters.set(userId, counter);
+}
+
+/** For tests: forget the counters seen. */
+export function forgetSeenCounters(): void {
+  seenCounters.clear();
+}
+
+async function fetchRowsAndManifest(): Promise<{
+  loginRows: ItemRow[];
+  otpRows: ItemRow[];
+  stored: StoredManifest | null;
+}> {
+  const [logins, otps, manifest] = await Promise.all([
     getJson<{ items: ItemRow[] }>("/api/ext/items?type=LOGIN"),
     getJson<{ items: ItemRow[] }>("/api/ext/items?type=OTP_SECRET"),
+    getJson<{ manifest: StoredManifest | null }>("/api/ext/manifest"),
   ]);
+  return { loginRows: logins.items, otpRows: otps.items, stored: manifest.manifest };
+}
+
+/**
+ * Logins and authenticators, decrypted locally (AAD = user, item id, type),
+ * checked against the vault manifest. The rows and the manifest are separate
+ * requests, so a write from another device in between can look like a
+ * mismatch: then everything is fetched and checked once more before warning.
+ */
+export async function loadVault(key: CryptoKey, userId: string): Promise<DecryptedVault> {
+  let fetched = await fetchRowsAndManifest();
+  const check = (f: typeof fetched) =>
+    checkIntegrity(
+      key,
+      userId,
+      f.stored,
+      [...f.loginRows, ...f.otpRows],
+      seenCounters.get(userId) ?? 0
+    );
+  let integrity = await check(fetched);
+  if (integrity.status === "mismatch" || integrity.status === "invalid") {
+    fetched = await fetchRowsAndManifest();
+    integrity = await check(fetched);
+  }
+  if (integrity.status === "ok" || integrity.status === "mismatch") {
+    rememberCounter(userId, integrity.counter);
+  }
+  const { loginRows, otpRows } = fetched;
 
   const logins = await Promise.all(
-    loginRows.items.map(async (row): Promise<LoginEntry | null> => {
+    loginRows.map(async (row): Promise<LoginEntry | null> => {
       const opened = await openRow(key, userId, row, "LOGIN");
       if (!opened || typeof opened.secret.password !== "string") return null;
       const s = opened.secret;
@@ -179,7 +230,7 @@ export async function loadVault(key: CryptoKey, userId: string): Promise<Decrypt
   );
 
   const authenticators = await Promise.all(
-    otpRows.items.map(async (row): Promise<AuthenticatorEntry | null> => {
+    otpRows.map(async (row): Promise<AuthenticatorEntry | null> => {
       const opened = await openRow(key, userId, row, "OTP_SECRET");
       const s = opened?.secret;
       if (!opened || !s || !str(s.secret)) return null;
@@ -200,6 +251,7 @@ export async function loadVault(key: CryptoKey, userId: string): Promise<Decrypt
   return {
     logins: logins.filter((e): e is LoginEntry => e !== null),
     authenticators: authenticators.filter((e): e is AuthenticatorEntry => e !== null),
+    integrity,
   };
 }
 
@@ -267,6 +319,7 @@ export async function saveLogin(
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ id, type: "LOGIN", ciphertext, iv, manifest }),
       });
+      if (manifest) rememberCounter(userId, manifest.expectedCounter + 1);
       return id;
     } catch (err) {
       if (attempt > 0 || !String(err).includes("changed")) throw err;

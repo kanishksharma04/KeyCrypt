@@ -42,7 +42,7 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -61,11 +61,11 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: node scripts/changelog-section.mjs "$TAG" > /dev/null
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11.9.0
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -99,7 +99,7 @@ jobs:
       # Create the release.
       contents: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -142,7 +142,7 @@ jobs:
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
       VERCEL_TELEMETRY_DISABLED: "1"
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -162,11 +162,11 @@ jobs:
             exit 1
           fi
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11.9.0
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -217,11 +217,24 @@ jobs:
             --bundle build-manifest.sha256.json.sigstore.json \
             build-manifest.sha256.json
 
+      # The rollback target if the smoke test below fails (vercel rollback needs an id).
+      - name: Remember the current production deployment
+        id: previous
+        if: vars.PRODUCTION_URL != ''
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          id="$(node scripts/smoke-test.mjs current-deployment "$PRODUCTION_URL")"
+          echo "Production currently serves $id."
+          echo "deployment=$id" >> "$GITHUB_OUTPUT"
+
       - name: Apply production migrations
         env:
           VERCEL_ENV: production
           DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
-        run: node scripts/vercel-build.mjs --migrate-only
+        # pnpm exec puts node_modules/.bin (prisma) on PATH; bare node does not.
+        run: pnpm exec node scripts/vercel-build.mjs --migrate-only
 
       - name: Deploy the hashed output to production
         env:
@@ -249,4 +262,23 @@ jobs:
             echo "Not matching yet (attempt $attempt); waiting for the alias to switch."
             sleep 20
           done
+          exit 1
+
+      # Production must be up and its sign-in must work: /api/health answers 200
+      # and a made-up account is refused with CredentialsSignin.
+      - name: Smoke-test production
+        id: smoke
+        if: vars.PRODUCTION_URL != ''
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+        run: node scripts/smoke-test.mjs check "$PRODUCTION_URL" --attempts 3 --wait 15
+
+      - name: Roll back production if the smoke test failed
+        if: failure() && steps.smoke.outcome == 'failure' && steps.previous.outputs.deployment != ''
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PREVIOUS_DEPLOYMENT: ${{ steps.previous.outputs.deployment }}
+        run: |
+          vercel rollback "$PREVIOUS_DEPLOYMENT" --yes --timeout 5m --token="$VERCEL_TOKEN"
+          echo "::error::Production failed the smoke test and was rolled back to $PREVIOUS_DEPLOYMENT. Fix forward, then promote the new deployment or release again."
           exit 1

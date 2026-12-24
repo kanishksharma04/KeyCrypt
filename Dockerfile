@@ -3,12 +3,13 @@
 #
 #   docker compose up --build          (see docker-compose.yml and README → Self-hosting)
 #
-# Debian slim (glibc), not Alpine: @node-rs/argon2 and Prisma's engines ship
-# glibc builds, and Prisma needs OpenSSL.
+# Debian slim (glibc), not Alpine: @node-rs/argon2 ships glibc builds. The app's
+# Prisma 7 client has no native engine (node-postgres adapter); OpenSSL stays for
+# the Prisma CLI's migrations at start-up.
 
 ARG NODE_IMAGE=node:22-bookworm-slim
 ARG PNPM_VERSION=11.9.0
-ARG PRISMA_VERSION=6.19.3
+ARG PRISMA_VERSION=7.10.1
 
 # ── Base: Node 22, pnpm, OpenSSL (for Prisma) ────────────────────────────────
 FROM ${NODE_IMAGE} AS base
@@ -51,7 +52,10 @@ RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" \
 FROM base AS prisma-cli
 ARG PRISMA_VERSION
 WORKDIR /opt/prisma
+# Same patched effect and mysql2 as pnpm-workspace.yaml's overrides (Prisma's CLI
+# pins older, vulnerable versions).
 RUN npm init -y >/dev/null \
+  && npm pkg set overrides.effect=3.22.6 overrides.mysql2=3.27.0 \
   && npm install --omit=dev --no-audit --no-fund "prisma@${PRISMA_VERSION}" \
   && npm cache clean --force
 
@@ -75,6 +79,7 @@ COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 COPY --from=build /app/prisma/schema.prisma ./prisma/schema.prisma
 COPY --from=build /app/prisma/migrations ./prisma/migrations
+COPY --from=build /app/prisma.config.ts ./prisma.config.ts
 COPY --from=prisma-cli /opt/prisma /opt/prisma
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh \

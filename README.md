@@ -23,7 +23,7 @@ with Bitwarden, Vaultwarden, Proton Pass and KeePassXC.
 
 ## Security model
 
-The full [threat model](docs/threat-model.md) covers assets, attackers, trust boundaries, crypto v2 and what is (and isn't) defended. Why there are two passwords (account and master), and the alternatives considered, is in [ADR 0001](docs/adr/0001-account-and-master-password.md). Reviewers can start from the [security review pack](docs/security-review.md), which includes deterministic [test vectors](docs/test-vectors.json) for every construction. The request for proposals for an independent audit, and who it can go to, is in [docs/audit](docs/audit/README.md). To report a vulnerability, see [SECURITY.md](SECURITY.md) (GitHub private vulnerability reporting; also in [`/.well-known/security.txt`](public/.well-known/security.txt)).
+The full [threat model](docs/threat-model.md) covers assets, attackers, trust boundaries, crypto v2 and what is (and isn't) defended. Why there are two passwords (account and master), and the alternatives considered, is in [ADR 0001](docs/adr/0001-account-and-master-password.md). Reviewers can start from the [security review pack](docs/security-review.md), which includes deterministic [test vectors](docs/test-vectors.json) for every construction. The request for proposals for an independent audit, and who it can go to, is in [docs/audit](docs/audit/README.md). If a password, your recovery key or a signed-in device is exposed, follow the [account-compromise runbook](docs/runbooks/account-compromise.md). To report a vulnerability, see [SECURITY.md](SECURITY.md) (GitHub private vulnerability reporting; also in [`/.well-known/security.txt`](public/.well-known/security.txt)).
 
 | What the server stores                                                                                                                                                                                                                            | What the server never sees                                        |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -166,7 +166,7 @@ The vault key exists only in this page's memory. It is never written to disk or 
 | Language          | TypeScript (strict)                                                                                                                      |
 | Styling           | Tailwind CSS v4 + shadcn/ui + base-nova                                                                                                  |
 | Auth              | Auth.js v5 (Credentials provider, JWT sessions)                                                                                          |
-| Database          | PostgreSQL via Prisma 6 (Neon recommended)                                                                                               |
+| Database          | PostgreSQL via Prisma 7 (Neon recommended)                                                                                               |
 | Crypto            | Web Crypto API (AES-256-GCM, HKDF, SHA) + `hash-wasm` (Argon2id, in a Web Worker); `@node-rs/argon2` for account passwords on the server |
 | Password strength | zxcvbn (`@zxcvbn-ts`, lazy-loaded)                                                                                                       |
 | Testing           | Vitest (unit, integration against Postgres), Playwright (end-to-end, extension)                                                          |
@@ -286,7 +286,8 @@ pnpm check:env --warn-only  # report, but always exit 0
 It lists, by name only, which settings are missing or malformed; it never prints a value.
 **Required:** `DATABASE_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_APP_URL`, `AUTH_URL`.
 **Recommended:** `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `SMTP_HOST`, `SMTP_PORT`,
-`SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`, `TOTP_ENCRYPTION_KEY`, `CRON_SECRET`. Values are checked with the same
+`SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`, `TOTP_ENCRYPTION_KEY`, `CRON_SECRET`, `ADMIN_EMAILS`,
+`OPERATOR_NAME`, `OPERATOR_CONTACT`. Values are checked with the same
 rules as `src/lib/env.ts` (valid URLs, a 32-character `AUTH_SECRET`, a 32-byte base64
 `TOTP_ENCRYPTION_KEY`, both Upstash settings or neither). It exits 1 when a required setting is
 missing or any setting is malformed. The same report is printed by Vercel production builds
@@ -330,7 +331,7 @@ Never set those two variables in a real deployment.
 ## Verifying builds
 
 Each release attaches `build-manifest.sha256.json`, the SHA-256 of every file served from
-`/_next/static` and of the service worker `/sw.js`, and each deployment reports its build at
+`/_next/static` (except `.map` source maps) and of the service worker `/sw.js`, and each deployment reports its build at
 `/.well-known/keycrypt-build.json` (the build ID is the git commit SHA). `pnpm verify:deployment
 <url> --manifest build-manifest.sha256.json` downloads every file in the manifest (including the
 unlock page's code and the Argon2id worker), checks that the public pages load nothing else, and
@@ -398,7 +399,7 @@ the server.
 | `OPERATOR_CONTACT`                                               | no            | Who runs this instance (email or `https://` URL), shown on `/privacy` and `/terms`. Without it they show a neutral placeholder                                                        |
 | `CRON_SECRET`                                                    | no            | Only if you call `/api/cron/prune-audit` from your own scheduler (`Authorization: Bearer <CRON_SECRET>`). Without it the app prunes the activity log itself, at most once a day       |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`             | no            | Shared rate-limit store. Not needed for a single container                                                                                                                            |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | no            | Email verification and password reset. Without SMTP, new accounts are verified automatically                                                                                          |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | no            | Email verification and password reset. Without SMTP, new accounts are verified automatically and "Forgot password?" is hidden                                                         |
 
 Things to know:
 
@@ -409,8 +410,9 @@ Things to know:
   15 minutes and 100 per email per hour across all IPs (attempts a stricter limit refused don't
   count toward the next, so one IP can't lock anyone out). It falls back to an in-memory store when
   Upstash isn't configured. That's fine
-  for **one** app container (limits reset when it restarts, and a warning is logged at start-up);
-  run more than one instance only with Upstash.
+  for **one** app container (limits reset when it restarts, and a warning is logged once);
+  run more than one instance only with Upstash. Limits are shared across instances only with
+  Upstash Redis.
 - **Activity-log retention**: without a scheduler, the server deletes entries older than 180 days
   itself, at most once a day, when an event is logged. To prune on a fixed schedule instead, set
   `CRON_SECRET` and call `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/prune-audit`
@@ -467,6 +469,11 @@ Vercel's runtime logs and in `docker logs`:
   digest, never the error message. **Errors in the browser are not reported anywhere**, because
   they could contain decrypted vault data.
 
+**Health check:** `GET /api/health` answers `200 {"ok": true}` when the server can reach its
+database and `503 {"ok": false}` when it can't, with `Cache-Control: no-store` and nothing else
+(no version, host name or error text). It needs no session and allows 60 requests per minute per
+IP. Point an uptime monitor at it; the release workflow's smoke test uses it too.
+
 ---
 
 ## Deploying to Vercel
@@ -481,8 +488,8 @@ Vercel's runtime logs and in `docker logs`:
 | `AUTH_URL`                 | `https://your-app.vercel.app`                                          |
 | `AUTH_TRUST_HOST`          | `true`                                                                 |
 | `NEXT_PUBLIC_APP_URL`      | `https://your-app.vercel.app`                                          |
-| `UPSTASH_REDIS_REST_URL`   | Upstash Redis REST URL (optional, recommended)                         |
-| `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST token (optional, recommended)                       |
+| `UPSTASH_REDIS_REST_URL`   | Upstash Redis REST URL (needed on Vercel for shared rate limits)       |
+| `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST token (needed on Vercel for shared rate limits)     |
 | `TOTP_ENCRYPTION_KEY`      | `openssl rand -base64 32` (enables 2FA)                                |
 | `CRON_SECRET`              | `openssl rand -base64 32` (authorises the daily audit-log cron)        |
 | `OPERATOR_CONTACT`         | Your contact email or URL, shown on `/privacy` and `/terms` (optional) |

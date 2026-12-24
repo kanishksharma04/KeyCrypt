@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { PrismaClient } from "@prisma/client";
+import { testDb } from "./db";
 import { saveRecoveryKit } from "./recovery-kit";
 
 // The vault manifest (docs/adr/0003-vault-integrity.md) against a server that
 // lies: each test changes the database directly, as a compromised server
 // could, and the vault shows a warning after the next unlock.
 
-const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL_TEST } } });
+const db = testDb();
 const run = Date.now();
 const ACCOUNT_PASSWORD = "Account-Pass-123!";
 const MASTER = "Integrity-Master-Pass-1!";

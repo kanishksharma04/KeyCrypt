@@ -183,6 +183,9 @@ test("stays unlocked, fills TOTP codes and offers to save new logins", async ({ 
   await popup.locator("#master-password").fill(MASTER);
   await popup.getByRole("button", { name: "Unlock" }).click();
   await expect(popup.getByRole("list", { name: "Logins for 127.0.0.1" })).toBeVisible();
+  // The login saved from the extension went in with the next vault manifest,
+  // so the manifest check (extension/src/integrity.ts) finds nothing to report.
+  await expect(popup.getByRole("alert", { name: "Vault integrity warning" })).toHaveCount(0);
   await popup.close();
   await app.getByRole("button", { name: "Account menu" }).click();
   await app.getByRole("menuitem", { name: "Sign out" }).click();

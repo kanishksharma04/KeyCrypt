@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { config } from "../proxy";
 import { NextRequest } from "next/server";
 
 // Drive the real proxy with whatever Auth.js would have put on req.auth. The
@@ -59,5 +60,27 @@ describe("proxy", () => {
     const signin = proxy(request("/auth/signin", SESSION));
     expect(signin.status).toBe(307);
     expect(signin.headers.get("location")).toBe("http://localhost:3000/vault/dashboard");
+  });
+});
+
+describe("proxy matcher", () => {
+  // Next.js matchers are path-to-regexp patterns; this one is a plain regex group.
+  const matcher = new RegExp(`^${config.matcher[0]}$`);
+
+  it("skips the public health check and the Auth.js routes", () => {
+    expect(matcher.test("/api/health")).toBe(false);
+    expect(matcher.test("/api/auth/csrf")).toBe(false);
+  });
+
+  it("still runs for pages and other API routes", () => {
+    for (const path of [
+      "/",
+      "/vault/dashboard",
+      "/admin",
+      "/api/ext/vault",
+      "/api/cron/prune-audit",
+    ]) {
+      expect(matcher.test(path), path).toBe(true);
+    }
   });
 });

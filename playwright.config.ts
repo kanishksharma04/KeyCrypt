@@ -12,7 +12,35 @@ import { getTestDatabaseUrl } from "./src/test/integration/database-url";
 
 const PORT = Number(process.env.E2E_PORT ?? 3210);
 const baseURL = `http://localhost:${PORT}`;
+// A second server on the same build with no way to send email (e2e/no-email.spec.ts).
+const NO_EMAIL_PORT = PORT + 1;
 const databaseUrl = getTestDatabaseUrl();
+
+const serverEnv = {
+  DATABASE_URL: databaseUrl,
+  PORT: String(PORT),
+  AUTH_SECRET: "e2e-only-secret-never-used-anywhere-else-0123456789",
+  // Enables two-factor sign-in. 32 bytes, not a real key.
+  TOTP_ENCRYPTION_KEY: "ZTJlLW9ubHktdG90cC1rZXktbm90LXJlYWwtMDEyMzQ=",
+  AUTH_URL: baseURL,
+  AUTH_TRUST_HOST: "true",
+  NEXT_PUBLIC_APP_URL: baseURL,
+  // No SMTP: new accounts are auto-verified (src/server/auth-actions.ts).
+  SMTP_HOST: "",
+  // Production turns rate limits on; the flow signs in more than a user would.
+  // Honoured only together with E2E=1 (src/lib/rate-limit.ts).
+  E2E: "1",
+  E2E_DISABLE_RATE_LIMIT: "1",
+  // Log emails instead of sending them (no SMTP here), so email change works;
+  // tests read the token from the database (src/lib/email.ts).
+  E2E_EMAIL_LOG: "1",
+  // The operator for e2e/admin.spec.ts.
+  ADMIN_EMAILS: "e2e-admin@test.local",
+  // Never a developer's real Upstash store from .env (next start loads .env, but
+  // doesn't override variables that are already set).
+  UPSTASH_REDIS_REST_URL: "",
+  UPSTASH_REDIS_REST_TOKEN: "",
+};
 
 export default defineConfig({
   testDir: "./e2e",
@@ -59,37 +87,32 @@ export default defineConfig({
     },
   ],
 
-  webServer: {
-    command: "pnpm prisma migrate deploy && pnpm build && pnpm start",
-    url: `${baseURL}/auth/signin`,
-    timeout: 300_000,
-    reuseExistingServer: false,
-    stdout: "pipe",
-    stderr: "pipe",
-    env: {
-      DATABASE_URL: databaseUrl,
-      PORT: String(PORT),
-      AUTH_SECRET: "e2e-only-secret-never-used-anywhere-else-0123456789",
-      // Enables two-factor sign-in. 32 bytes, not a real key.
-      TOTP_ENCRYPTION_KEY: "ZTJlLW9ubHktdG90cC1rZXktbm90LXJlYWwtMDEyMzQ=",
-      AUTH_URL: baseURL,
-      AUTH_TRUST_HOST: "true",
-      NEXT_PUBLIC_APP_URL: baseURL,
-      // No SMTP: new accounts are auto-verified (src/server/auth-actions.ts).
-      SMTP_HOST: "",
-      // Production turns rate limits on; the flow signs in more than a user would.
-      // Honoured only together with E2E=1 (src/lib/rate-limit.ts).
-      E2E: "1",
-      E2E_DISABLE_RATE_LIMIT: "1",
-      // Log emails instead of sending them (no SMTP here), so email change works;
-      // tests read the token from the database (src/lib/email.ts).
-      E2E_EMAIL_LOG: "1",
-      // The operator for e2e/admin.spec.ts.
-      ADMIN_EMAILS: "e2e-admin@test.local",
-      // Never a developer's real Upstash store from .env (next start loads .env, but
-      // doesn't override variables that are already set).
-      UPSTASH_REDIS_REST_URL: "",
-      UPSTASH_REDIS_REST_TOKEN: "",
+  webServer: [
+    {
+      command: "pnpm prisma migrate deploy && pnpm build && pnpm start",
+      url: `${baseURL}/auth/signin`,
+      timeout: 300_000,
+      reuseExistingServer: false,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: serverEnv,
     },
-  },
+    {
+      // Started after the first one is up, so the build exists. Same database.
+      command: "pnpm start",
+      url: `http://localhost:${NO_EMAIL_PORT}/auth/signin`,
+      timeout: 120_000,
+      reuseExistingServer: false,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: {
+        ...serverEnv,
+        PORT: String(NO_EMAIL_PORT),
+        AUTH_URL: `http://localhost:${NO_EMAIL_PORT}`,
+        NEXT_PUBLIC_APP_URL: `http://localhost:${NO_EMAIL_PORT}`,
+        E2E_EMAIL_LOG: "",
+        ADMIN_EMAILS: "",
+      },
+    },
+  ],
 });

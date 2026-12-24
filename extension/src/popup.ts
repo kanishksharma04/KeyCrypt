@@ -9,6 +9,7 @@ import {
   type Status,
   type UnlockResponse,
 } from "./messages";
+import { describeIntegrity, needsWarning, type IntegrityResult } from "./integrity";
 import { clampUnlockMinutes, UNLOCK_MINUTE_CHOICES } from "./session";
 import { type AuthenticatorEntry, type LoginEntry } from "./vault";
 import {
@@ -230,6 +231,29 @@ function render(result: Status, tab: chrome.tabs.Tab | undefined) {
   }
 }
 
+/**
+ * The vault manifest check failed (src/integrity.ts): say so above everything
+ * else. The logins stay listed (they decrypted under the vault key, so the
+ * server can't forge them), but one may be missing, an old version or moved
+ * back from Trash; the web app's vault page names them.
+ */
+function integrityWarning(integrity: IntegrityResult): HTMLElement {
+  const open = h("button", { type: "button" }, "Open KeyCrypt");
+  open.addEventListener("click", () => void ext.tabs.create({ url: `${serverUrl}/vault` }));
+  return h(
+    "section",
+    { className: "card warning", role: "alert", ariaLabel: "Vault integrity warning" },
+    h("p", {}, h("strong", {}, "Your vault may have been changed on the server.")),
+    h("p", {}, describeIntegrity(integrity)),
+    h(
+      "p",
+      { className: "muted" },
+      "Check your vault in KeyCrypt before filling, and don't trust a login you don't recognise."
+    ),
+    open
+  );
+}
+
 function listView(
   result: Extract<Status, { state: "unlocked" }>,
   tab: chrome.tabs.Tab | undefined
@@ -237,6 +261,7 @@ function listView(
   const nodes: Node[] = [];
   const host = fillableTabHost(tab?.url);
   const tabId = tab?.id;
+  if (needsWarning(result.vault.integrity)) nodes.push(integrityWarning(result.vault.integrity));
   if (result.offer && tabId !== undefined) nodes.push(saveOfferCard(result.offer, tabId));
 
   if (tabId === undefined || !host) {

@@ -228,7 +228,9 @@ vault exists), counts, which optional services are configured (names and states,
 the last run of the daily job. An operator can **disable** an account (`User.disabledAt`: password
 and passkey sign-in refused, `tokenVersion` bumped, and the session check rejects disabled
 accounts) and re-enable it; not their own. Each change is logged as `admin.user.disabled` /
-`admin.user.enabled` in the operator's activity log. This adds no new access to vault data: an
+`admin.user.enabled` in the operator's activity log. **Send a test email** sends a fixed message
+with no links to the operator's own address only (rate limited, 5 an hour); the browser gets
+success or a generic error, never SMTP details, and it is logged as `admin.email.test`. This adds no new access to vault data: an
 operator already controls the server and database, and vaults stay end-to-end encrypted.
 
 ### Vault integrity (manifest)
@@ -282,6 +284,11 @@ design and trade-offs in [ADR 0003](adr/0003-vault-integrity.md).
   one IP per 15 minutes, and 100 per email per hour across all IPs. An attempt a stricter limit
   refused never counts toward the next, so one IP can't fill the per-email ceiling. Also per IP on
   passkey sign-in, and per user on re-authentication and 2FA codes (`src/lib/rate-limit.ts`).
+  Limits are shared across server instances only with Upstash Redis
+  (`UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`). Without it each instance counts in its own
+  memory: exact for one long-running container, but on serverless hosts (Vercel) an attacker spread
+  over several instances gets each instance's limit; the admin page and a start-up log line warn
+  about this.
 
 ### Exports
 
@@ -308,6 +315,15 @@ and item ciphertext from `/api/ext/*` with the session cookie and does all crypt
   server. It is never written to `chrome.storage` or to disk. While unlocked, anyone
   with access to the browser profile can open the popup and fill logins without the master
   password, as with the web app's unlocked tab.
+- **Vault manifest.** Every time the popup loads the vault, the extension opens the stored
+  manifest with the vault key and compares it with the logins and authenticator keys the server
+  served, with the web app's rules (`extension/src/integrity.ts`, through `keycrypt/crypto`):
+  an item hidden, added, replaced by another ciphertext, given another type or brought back from
+  Trash, a manifest that doesn't open, or a counter lower than one it has already seen shows
+  "Your vault may have been changed on the server" above the logins. Before warning it fetches
+  everything once more, in case another device wrote in between. Folders and favourites aren't
+  served to the extension, so the web app checks those. A vault without a manifest yet isn't
+  checked (the web app creates the first one).
 - **Which server.** The user enters their KeyCrypt server's address in the popup (the build's
   default is suggested). Only `https://` addresses are accepted (plus local `http://` addresses on
   development builds), the extension asks for host access to that origin only, and it stores the
@@ -411,7 +427,7 @@ browser.
 | Swapping or replaying ciphertext between rows   | Between rows only: AES-GCM with AAD bound to user, item or folder id, and type, so a ciphertext moved to another row fails to decrypt. Replaying an older ciphertext of the same row is not covered (see below). |
 | Server supplying weak or extreme KDF parameters | The browser bounds-checks KDF parameters before deriving; new writes must be Argon2id.                                                                                                                           |
 | Network eavesdropping or tampering              | HTTPS with HSTS in production. Even without TLS, vault data is ciphertext (but see "malicious JavaScript").                                                                                                      |
-| Credential stuffing and brute force on sign-in  | Argon2id account hashes, per-IP and per-email rate limits, the same response for unknown emails, optional TOTP.                                                                                                  |
+| Credential stuffing and brute force on sign-in  | Argon2id account hashes, per-IP and per-email rate limits (shared across instances only with Upstash Redis), the same response for unknown emails, optional TOTP.                                                |
 | Stolen session cookie                           | The vault still needs the master password. Destructive actions need the account password. Sessions can be revoked everywhere.                                                                                    |
 | Server or user moving a shared copy             | Share ciphertext and wrapped key are bound to share id, owner, recipient and type (AAD); the KEK is bound to both public keys. Covered by unit tests.                                                            |
 | Other users (IDOR)                              | Every server action and query is scoped by the session user's id; ids in updates and deletes are filtered by owner. Covered by integration tests.                                                                |
@@ -474,8 +490,10 @@ browser.
   to an older ciphertext, items or folders left out or deleted, and changed favourite, folder or
   Trash state, and the browser shows a warning. It does **not** cover: anything the server changed
   before the vault's first manifest was written (trust on first use); a whole-vault rollback served
-  to a browser that has never seen a newer manifest; the created/updated timestamps; shares and the
-  activity log; and reads by the browser extension, which doesn't check the manifest. Items in
+  to a browser that has never seen a newer manifest; the created/updated timestamps; and shares and
+  the activity log. The browser extension checks the logins and authenticator keys it loads (not
+  folders or favourites, which it doesn't receive), and remembers the highest counter it has seen
+  only while its background worker runs. Items in
   Trash for more than 30 days may be missing without a warning (the daily purge deletes them).
   Detection isn't prevention: the server can still refuse to serve the vault.
 - **A substituted public key when sharing.** A malicious server can return its own public key for

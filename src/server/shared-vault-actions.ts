@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { Prisma, type SharedVaultRole, type VaultItemType } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
+import { type SharedVaultRole, type VaultItemType } from "@/generated/prisma/enums";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { logAudit } from "@/lib/audit";

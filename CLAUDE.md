@@ -8,11 +8,12 @@ and decryption happens in the browser.
 
 - Next.js 16.2 (App Router), React 19.2, TypeScript 5 (`strict` + `noUncheckedIndexedAccess`)
 - Tailwind CSS v4 + shadcn/ui (`src/components/ui`)
-- Prisma 6 + PostgreSQL (`prisma/schema.prisma`)
+- Prisma 7 + PostgreSQL (`prisma/schema.prisma`, CLI settings in `prisma.config.ts`; client generated
+  into `src/generated/prisma`, connecting through `@prisma/adapter-pg` in `src/lib/db.ts`)
 - Auth.js v5 beta (`next-auth`), Credentials provider, JWT sessions, Prisma adapter
 - Web Crypto API for vault crypto, `hash-wasm` (Argon2id, browser) for the vault KEK;
   `@node-rs/argon2` for account password hashing on the server
-- Zod 3 + react-hook-form for validation; Vitest 4 for tests; pnpm as package manager
+- Zod 4 + react-hook-form (`@hookform/resolvers` 5) for validation; Vitest 4 for tests; pnpm as package manager
 
 ## Security model
 
@@ -123,7 +124,9 @@ and decryption happens in the browser.
   env), after `requireRecentReauth`; others get "Not found". Account records and config health
   only, never vault data. Disabling sets `User.disabledAt` (sign-in refused with
   `ACCOUNT_DISABLED`, `tokenVersion` bumped, session check fails); audit `admin.user.disabled` /
-  `admin.user.enabled` in the operator's log. The daily cron records `system.cron.prune` runs.
+  `admin.user.enabled` in the operator's log. "Send a test email" (`adminSendTestEmailAction`) mails
+  a fixed message to the operator's own address, returns success or a generic error (no SMTP
+  details) and audits `admin.email.test`. The daily cron records `system.cron.prune` runs.
 - Item types (`VaultItemType`): LOGIN, SECURE_NOTE, API_KEY, WIFI_PASSWORD, OTP_SECRET, SSH_KEY,
   PAYMENT_CARD, IDENTITY. SSH fingerprints are computed in the browser (`sshKeyFingerprint`,
   `src/lib/crypto/ssh.ts`, also on import); a card's brand comes from its number

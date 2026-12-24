@@ -12,9 +12,15 @@ import { signedInOrNull, type SignedInSession } from "@/lib/session-guard";
 // Full (Node.js) Auth.js config: extends the edge-safe src/lib/auth.config.ts
 // with the Prisma adapter, the Credentials provider and the tokenVersion check.
 
+// @auth/prisma-adapter is typed against @prisma/client's PrismaClient, while
+// Prisma 7 generates the client into src/generated/prisma. The adapter only calls
+// the model delegates (user, account, session, verificationToken), which are the
+// same, so the cast is about where the type lives, not its shape.
+type AdapterClient = Parameters<typeof PrismaAdapter>[0];
+
 const nextAuth = NextAuth({
   ...authConfig,
-  adapter: PrismaAdapter(db),
+  adapter: PrismaAdapter(db as unknown as AdapterClient),
 
   providers: [
     Credentials({

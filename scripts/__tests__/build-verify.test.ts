@@ -64,6 +64,8 @@ describe("buildManifest", () => {
     writeFileSync(join(dir, ".next", "BUILD_ID"), `${SHA}\n`);
     writeFileSync(join(dir, ".next", "static", "chunks", "b.js"), "console.log('b')");
     writeFileSync(join(dir, ".next", "static", "chunks", "a.js"), "console.log('a')");
+    // Source maps are left out of the manifest (Vercel doesn't serve them publicly).
+    writeFileSync(join(dir, ".next", "static", "chunks", "a.js.map"), "{}");
     writeFileSync(
       join(dir, ".next", "static", SHA, "_buildManifest.js"),
       "self.__BUILD_MANIFEST={}"
