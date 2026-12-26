@@ -16,7 +16,7 @@
     "keycrypt": "workspace:*"
   },
   "devDependencies": {
-    "@types/chrome": "0.3.7",
+    "@types/chrome": "0.3.10",
     "typescript": "6.0.3",
     "vite": "8.4.0"
   }
